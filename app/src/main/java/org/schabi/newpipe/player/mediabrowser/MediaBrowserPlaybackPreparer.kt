@@ -20,17 +20,10 @@ import org.schabi.newpipe.MainActivity
 import org.schabi.newpipe.NewPipeDatabase
 import org.schabi.newpipe.R
 import org.schabi.newpipe.error.ErrorInfo
-import org.schabi.newpipe.extractor.InfoItem.InfoType
 import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
-import org.schabi.newpipe.extractor.linkhandler.ListLinkHandler
 import org.schabi.newpipe.local.playlist.LocalPlaylistManager
-import org.schabi.newpipe.local.playlist.RemotePlaylistManager
-import org.schabi.newpipe.player.playqueue.ChannelTabPlayQueue
 import org.schabi.newpipe.player.playqueue.PlayQueue
-import org.schabi.newpipe.player.playqueue.PlaylistPlayQueue
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
-import org.schabi.newpipe.util.ChannelTabHelper
-import org.schabi.newpipe.util.ExtractorHelper
 import org.schabi.newpipe.util.NavigationHelper
 
 /**
@@ -130,14 +123,6 @@ class MediaBrowserPlaybackPreparer(
             .map { items -> SinglePlayQueue(items.map { it.toStreamInfoItem() }, index) }
     }
 
-    private fun extractRemotePlayQueue(playlistId: Long, index: Int): Single<PlayQueue> {
-        return RemotePlaylistManager(database).getPlaylist(playlistId).firstOrError()
-            .flatMap { ExtractorHelper.getPlaylistInfo(it.serviceId, it.url, false) }
-            // ignore info.errors, i.e. ignore errors about specific items, since there would
-            // be no way to show the error properly in Android Auto anyway
-            .map { info -> PlaylistPlayQueue(info, index) }
-    }
-
     private fun extractPlayQueueFromMediaId(mediaId: String): Single<PlayQueue> {
         try {
             val mediaIdUri = mediaId.toUri()
@@ -147,62 +132,19 @@ class MediaBrowserPlaybackPreparer(
             }
 
             return when (path.removeAt(0)) {
-                ID_BOOKMARKS -> extractPlayQueueFromPlaylistMediaId(
-                    mediaId,
-                    path,
-                    mediaIdUri.getQueryParameter(ID_URL)
-                )
+                ID_BOOKMARKS -> {
+                    if (path.size != 3 || path[0] != ID_LOCAL) throw parseError(mediaId)
+                    val id = path[1].toLongOrNull() ?: throw parseError(mediaId)
+                    val index = path[2].toIntOrNull() ?: throw parseError(mediaId)
+                    extractLocalPlayQueue(id, index)
+                }
 
                 ID_HISTORY -> extractPlayQueueFromHistoryMediaId(mediaId, path)
-
-                ID_INFO_ITEM -> extractPlayQueueFromInfoItemMediaId(
-                    mediaId,
-                    path,
-                    mediaIdUri.getQueryParameter(ID_URL) ?: throw parseError(mediaId)
-                )
 
                 else -> throw parseError(mediaId)
             }
         } catch (e: ContentNotAvailableException) {
             return Single.error(e)
-        }
-    }
-
-    @Throws(ContentNotAvailableException::class)
-    private fun extractPlayQueueFromPlaylistMediaId(
-        mediaId: String,
-        path: MutableList<String>,
-        url: String?
-    ): Single<PlayQueue> {
-        if (path.isEmpty()) {
-            throw parseError(mediaId)
-        }
-
-        when (val playlistType = path.removeAt(0)) {
-            ID_LOCAL, ID_REMOTE -> {
-                if (path.size != 2) {
-                    throw parseError(mediaId)
-                }
-                val playlistId = path[0].toLong()
-                val index = path[1].toInt()
-                return if (playlistType == ID_LOCAL) {
-                    extractLocalPlayQueue(playlistId, index)
-                } else {
-                    extractRemotePlayQueue(playlistId, index)
-                }
-            }
-
-            ID_URL -> {
-                if (path.size != 1 || url == null) {
-                    throw parseError(mediaId)
-                }
-
-                val serviceId = path[0].toInt()
-                return ExtractorHelper.getPlaylistInfo(serviceId, url, false)
-                    .map { PlaylistPlayQueue(it) }
-            }
-
-            else -> throw parseError(mediaId)
         }
     }
 
@@ -226,35 +168,6 @@ class MediaBrowserPlaybackPreparer(
             }
     }
 
-    @Throws(ContentNotAvailableException::class)
-    private fun extractPlayQueueFromInfoItemMediaId(
-        mediaId: String,
-        path: List<String>,
-        url: String
-    ): Single<PlayQueue> {
-        if (path.size != 2) {
-            throw parseError(mediaId)
-        }
-
-        val serviceId = path[1].toInt()
-        return when (infoItemTypeFromString(path[0])) {
-            InfoType.STREAM -> ExtractorHelper.getStreamInfo(serviceId, url, false)
-                .map { SinglePlayQueue(it) }
-
-            InfoType.PLAYLIST -> ExtractorHelper.getPlaylistInfo(serviceId, url, false)
-                .map { PlaylistPlayQueue(it) }
-
-            InfoType.CHANNEL -> ExtractorHelper.getChannelInfo(serviceId, url, false)
-                .map { info ->
-                    val playableTab = info.tabs
-                        .firstOrNull { ChannelTabHelper.isStreamsTab(it) }
-                        ?: throw ContentNotAvailableException("No streams tab found")
-                    return@map ChannelTabPlayQueue(serviceId, ListLinkHandler(playableTab))
-                }
-
-            else -> throw parseError(mediaId)
-        }
-    }
     //endregion
 
     companion object {

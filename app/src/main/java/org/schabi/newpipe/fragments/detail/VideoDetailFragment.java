@@ -544,10 +544,6 @@ public final class VideoDetailFragment
         binding.detailControlsDownload.setOnLongClickListener(makeOnLongClickListener(info ->
                 NavigationHelper.openDownloads(activity)));
 
-        final View.OnLongClickListener overlayListener = makeOnLongClickListener(info ->
-                openChannel(info.getUploaderUrl(), info.getUploaderName()));
-        binding.overlayThumbnail.setOnLongClickListener(overlayListener);
-        binding.overlayMetadataLayout.setOnLongClickListener(overlayListener);
     }
 
     private View.OnLongClickListener makeOnLongClickListener(final Consumer<StreamInfo> consumer) {
@@ -558,15 +554,6 @@ public final class VideoDetailFragment
             consumer.accept(currentInfo);
             return true;
         };
-    }
-
-    private void openChannel(final String subChannelUrl, final String subChannelName) {
-        try {
-            NavigationHelper.openChannelFragment(getFM(), currentInfo.getServiceId(),
-                    subChannelUrl, subChannelName);
-        } catch (final Exception e) {
-            ErrorUtil.showUiErrorSnackbar(this, "Opening channel fragment", e);
-        }
     }
 
     private void toggleTitleAndSecondaryControls() {

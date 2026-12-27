@@ -13,10 +13,8 @@ import androidx.media.MediaBrowserServiceCompat
 import androidx.media.MediaBrowserServiceCompat.BrowserRoot.EXTRA_RECENT
 import androidx.media.MediaBrowserServiceCompat.Result
 import androidx.media.utils.MediaConstants
-import io.reactivex.rxjava3.core.Flowable
 import io.reactivex.rxjava3.core.Single
 import io.reactivex.rxjava3.disposables.CompositeDisposable
-import io.reactivex.rxjava3.schedulers.Schedulers
 import java.util.function.Consumer
 import org.schabi.newpipe.MainActivity.DEBUG
 import org.schabi.newpipe.NewPipeDatabase
@@ -24,19 +22,8 @@ import org.schabi.newpipe.R
 import org.schabi.newpipe.database.history.model.StreamHistoryEntry
 import org.schabi.newpipe.database.playlist.PlaylistLocalItem
 import org.schabi.newpipe.database.playlist.PlaylistStreamEntry
-import org.schabi.newpipe.database.playlist.model.PlaylistRemoteEntity
-import org.schabi.newpipe.extractor.InfoItem
-import org.schabi.newpipe.extractor.InfoItem.InfoType
-import org.schabi.newpipe.extractor.channel.ChannelInfoItem
 import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
-import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
-import org.schabi.newpipe.extractor.search.SearchInfo
-import org.schabi.newpipe.extractor.stream.StreamInfoItem
-import org.schabi.newpipe.local.bookmark.MergedPlaylistManager
 import org.schabi.newpipe.local.playlist.LocalPlaylistManager
-import org.schabi.newpipe.local.playlist.RemotePlaylistManager
-import org.schabi.newpipe.util.ExtractorHelper
-import org.schabi.newpipe.util.ServiceHelper
 import org.schabi.newpipe.util.image.ImageStrategy
 
 /**
@@ -57,7 +44,7 @@ class MediaBrowserImpl(
     init {
         // this will listen to changes in the bookmarks until this MediaBrowserImpl is dispose()d
         disposables.add(
-            getMergedPlaylists().subscribe { notifyChildrenChanged.accept(ID_BOOKMARKS) }
+            LocalPlaylistManager(database).getPlaylists().subscribe { notifyChildrenChanged.accept(ID_BOOKMARKS) }
         )
     }
 
@@ -91,7 +78,7 @@ class MediaBrowserImpl(
         val extras = Bundle()
         extras.putBoolean(
             MediaConstants.BROWSER_SERVICE_EXTRAS_KEY_SEARCH_SUPPORTED,
-            true
+            false
         )
         return MediaBrowserServiceCompat.BrowserRoot(ID_ROOT, extras)
     }
@@ -149,8 +136,6 @@ class MediaBrowserImpl(
                         val playlistId = path[1].toLong()
                         if (localOrRemote == ID_LOCAL) {
                             return populateLocalPlaylist(playlistId)
-                        } else if (localOrRemote == ID_REMOTE) {
-                            return populateRemotePlaylist(playlistId)
                         }
                     }
                     Log.w(TAG, "Unknown playlist URI: $parentId")
@@ -199,7 +184,7 @@ class MediaBrowserImpl(
     private fun createPlaylistMediaItem(playlist: PlaylistLocalItem): MediaBrowserCompat.MediaItem {
         val builder = MediaDescriptionCompat.Builder()
         builder
-            .setMediaId(createMediaIdForInfoItem(playlist is PlaylistRemoteEntity, playlist.uid))
+            .setMediaId(buildLocalPlaylistItemMediaId(playlist.uid).build().toString())
             .setTitle(playlist.orderingName)
             .setIconUri(imageUriOrNullIfDisabled(playlist.thumbnailUrl))
 
@@ -215,28 +200,6 @@ class MediaBrowserImpl(
         )
     }
 
-    private fun createInfoItemMediaItem(item: InfoItem): MediaBrowserCompat.MediaItem? {
-        val builder = MediaDescriptionCompat.Builder()
-        builder.setMediaId(createMediaIdForInfoItem(item))
-            .setTitle(item.name)
-
-        when (item.infoType) {
-            InfoType.STREAM -> builder.setSubtitle((item as StreamInfoItem).uploaderName)
-            InfoType.PLAYLIST -> builder.setSubtitle((item as PlaylistInfoItem).uploaderName)
-            InfoType.CHANNEL -> builder.setSubtitle((item as ChannelInfoItem).description)
-            else -> return null
-        }
-
-        ImageStrategy.choosePreferredImage(item.thumbnails)?.let {
-            builder.setIconUri(imageUriOrNullIfDisabled(it))
-        }
-
-        return MediaBrowserCompat.MediaItem(
-            builder.build(),
-            MediaBrowserCompat.MediaItem.FLAG_PLAYABLE
-        )
-    }
-
     private fun buildMediaId(): Uri.Builder {
         return Uri.Builder().authority(ID_AUTHORITY)
     }
@@ -247,22 +210,8 @@ class MediaBrowserImpl(
             .appendPath(playlistType)
     }
 
-    private fun buildLocalPlaylistItemMediaId(isRemote: Boolean, playlistId: Long): Uri.Builder {
-        return buildPlaylistMediaId(if (isRemote) ID_REMOTE else ID_LOCAL)
-            .appendPath(playlistId.toString())
-    }
-
-    private fun buildInfoItemMediaId(item: InfoItem): Uri.Builder {
-        return buildMediaId()
-            .appendPath(ID_INFO_ITEM)
-            .appendPath(infoItemTypeToString(item.infoType))
-            .appendPath(item.serviceId.toString())
-            .appendQueryParameter(ID_URL, item.url)
-    }
-
-    private fun createMediaIdForInfoItem(isRemote: Boolean, playlistId: Long): String {
-        return buildLocalPlaylistItemMediaId(isRemote, playlistId)
-            .build().toString()
+    private fun buildLocalPlaylistItemMediaId(playlistId: Long): Uri.Builder {
+        return buildPlaylistMediaId(ID_LOCAL).appendPath(playlistId.toString())
     }
 
     private fun createLocalPlaylistStreamMediaItem(
@@ -271,7 +220,7 @@ class MediaBrowserImpl(
         index: Int
     ): MediaBrowserCompat.MediaItem {
         val builder = MediaDescriptionCompat.Builder()
-        builder.setMediaId(createMediaIdForPlaylistIndex(false, playlistId, index))
+        builder.setMediaId(buildLocalPlaylistItemMediaId(playlistId).appendPath(index.toString()).build().toString())
             .setTitle(item.streamEntity.title)
             .setSubtitle(item.streamEntity.uploader)
             .setIconUri(imageUriOrNullIfDisabled(item.streamEntity.thumbnailUrl))
@@ -280,40 +229,6 @@ class MediaBrowserImpl(
             builder.build(),
             MediaBrowserCompat.MediaItem.FLAG_PLAYABLE
         )
-    }
-
-    private fun createRemotePlaylistStreamMediaItem(
-        playlistId: Long,
-        item: StreamInfoItem,
-        index: Int
-    ): MediaBrowserCompat.MediaItem {
-        val builder = MediaDescriptionCompat.Builder()
-        builder.setMediaId(createMediaIdForPlaylistIndex(true, playlistId, index))
-            .setTitle(item.name)
-            .setSubtitle(item.uploaderName)
-
-        ImageStrategy.choosePreferredImage(item.thumbnails)?.let {
-            builder.setIconUri(imageUriOrNullIfDisabled(it))
-        }
-
-        return MediaBrowserCompat.MediaItem(
-            builder.build(),
-            MediaBrowserCompat.MediaItem.FLAG_PLAYABLE
-        )
-    }
-
-    private fun createMediaIdForPlaylistIndex(
-        isRemote: Boolean,
-        playlistId: Long,
-        index: Int
-    ): String {
-        return buildLocalPlaylistItemMediaId(isRemote, playlistId)
-            .appendPath(index.toString())
-            .build().toString()
-    }
-
-    private fun createMediaIdForInfoItem(item: InfoItem): String {
-        return buildInfoItemMediaId(item).build().toString()
     }
 
     private fun populateHistory(): Single<List<MediaBrowserCompat.MediaItem>> {
@@ -340,15 +255,8 @@ class MediaBrowserImpl(
         )
     }
 
-    private fun getMergedPlaylists(): Flowable<MutableList<PlaylistLocalItem>> {
-        return MergedPlaylistManager.getMergedOrderedPlaylists(
-            LocalPlaylistManager(database),
-            RemotePlaylistManager(database)
-        )
-    }
-
     private fun populateBookmarks(): Single<List<MediaBrowserCompat.MediaItem>> {
-        val playlists = getMergedPlaylists().firstOrError()
+        val playlists = LocalPlaylistManager(database).getPlaylists().firstOrError()
         return playlists.map { playlist ->
             playlist.map { this.createPlaylistMediaItem(it) }
         }
@@ -363,51 +271,11 @@ class MediaBrowserImpl(
         }
     }
 
-    private fun populateRemotePlaylist(playlistId: Long): Single<List<MediaBrowserCompat.MediaItem>> {
-        return RemotePlaylistManager(database).getPlaylist(playlistId).firstOrError()
-            .flatMap { ExtractorHelper.getPlaylistInfo(it.serviceId, it.url, false) }
-            .map {
-                // ignore it.errors, i.e. ignore errors about specific items, since there would
-                // be no way to show the error properly in Android Auto anyway
-                it.relatedItems.mapIndexed { index, item ->
-                    createRemotePlaylistStreamMediaItem(playlistId, item, index)
-                }
-            }
-    }
     //endregion
 
-    //region Search
-    fun onSearch(
-        query: String,
-        result: Result<List<MediaBrowserCompat.MediaItem>>
-    ) {
-        if (DEBUG) {
-            Log.d(TAG, "onSearch($query)")
-        }
-
-        result.detach() // allows sendResult() to happen later
-        disposables.add(
-            searchMusicBySongTitle(query)
-                // ignore it.errors, i.e. ignore errors about specific items, since there would
-                // be no way to show the error properly in Android Auto anyway
-                .map { it.relatedItems.mapNotNull(this::createInfoItemMediaItem) }
-                .subscribeOn(Schedulers.io())
-                .subscribe(
-                    { result.sendResult(it) },
-                    { throwable ->
-                        // null indicates an error, see the docs of MediaSessionCompat.onSearch()
-                        result.sendResult(null)
-                        Log.e(TAG, "Search error for query=\"$query\": $throwable")
-                    }
-                )
-        )
+    fun onSearch(query: String, result: Result<List<MediaBrowserCompat.MediaItem>>) {
+        result.sendResult(emptyList())
     }
-
-    private fun searchMusicBySongTitle(query: String?): Single<SearchInfo> {
-        val serviceId = ServiceHelper.getSelectedServiceId(context)
-        return ExtractorHelper.searchFor(serviceId, query, listOf(), "")
-    }
-    //endregion
 
     companion object {
         private val TAG: String = MediaBrowserImpl::class.java.getSimpleName()
