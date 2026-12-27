@@ -178,6 +178,13 @@ public class FinishedMissionStore extends SQLiteOpenHelper {
     // Data source methods
     ///////////////////////////////////
 
+    /** Read only the identifiers. Opening every document here can block on storage providers. */
+    public Cursor videoLocations() {
+        return getReadableDatabase().query(FINISHED_TABLE_NAME,
+                new String[]{KEY_PATH, KEY_SOURCE}, KEY_KIND + " = ?", new String[]{"v"},
+                null, null, KEY_TIMESTAMP + " DESC, rowid DESC");
+    }
+
     public ArrayList<FinishedMission> loadFinishedMissions() {
         SQLiteDatabase database = getReadableDatabase();
         Cursor cursor = database.query(FINISHED_TABLE_NAME, null, null,

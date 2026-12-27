@@ -72,7 +72,7 @@ import org.schabi.newpipe.extractor.comments.CommentsInfoItem;
 import org.schabi.newpipe.extractor.exceptions.ExtractionException;
 import org.schabi.newpipe.extractor.services.peertube.PeertubeInstance;
 import org.schabi.newpipe.fragments.BackPressable;
-import org.schabi.newpipe.fragments.MainFragment;
+import org.schabi.newpipe.offline.OfflineFragment;
 import org.schabi.newpipe.fragments.detail.VideoDetailFragment;
 import org.schabi.newpipe.fragments.list.comments.CommentRepliesFragment;
 import org.schabi.newpipe.fragments.list.search.SearchFragment;
@@ -178,11 +178,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         setSupportActionBar(toolbarLayoutBinding.toolbar);
-        try {
-            setupDrawer();
-        } catch (final Exception e) {
-            ErrorUtil.showUiErrorSnackbar(this, "Setting up drawer", e);
-        }
+        mainBinding.getRoot().setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
         if (DeviceUtils.isTv(this)) {
             FocusOverlayView.setupFocusObserver(this);
         }
@@ -789,7 +785,7 @@ public class MainActivity extends AppCompatActivity {
 
         final Fragment fragment = getSupportFragmentManager()
                 .findFragmentById(R.id.fragment_holder);
-        if (fragment instanceof MainFragment) {
+        if (fragment instanceof OfflineFragment) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(false);
             if (toggle != null) {
                 toggle.syncState();
@@ -836,26 +832,10 @@ public class MainActivity extends AppCompatActivity {
                                 getApplicationContext(), getSupportFragmentManager(),
                                 serviceId, url, title, playQueue, switchingPlayers);
                         break;
-                    case CHANNEL:
-                        NavigationHelper.openChannelFragment(getSupportFragmentManager(),
-                                serviceId, url, title);
-                        break;
-                    case PLAYLIST:
-                        NavigationHelper.openPlaylistFragment(getSupportFragmentManager(),
-                                serviceId, url, title);
+                    default:
+                        NavigationHelper.gotoMainFragment(getSupportFragmentManager());
                         break;
                 }
-            } else if (intent.hasExtra(Constants.KEY_OPEN_SEARCH)) {
-                String searchString = intent.getStringExtra(Constants.KEY_SEARCH_STRING);
-                if (searchString == null) {
-                    searchString = "";
-                }
-                final int serviceId = intent.getIntExtra(Constants.KEY_SERVICE_ID, 0);
-                NavigationHelper.openSearchFragment(
-                        getSupportFragmentManager(),
-                        serviceId,
-                        searchString);
-
             } else {
                 NavigationHelper.gotoMainFragment(getSupportFragmentManager());
             }

@@ -71,13 +71,11 @@ import org.schabi.newpipe.player.playqueue.PlayQueue;
 import org.schabi.newpipe.player.playqueue.PlaylistPlayQueue;
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
 import org.schabi.newpipe.util.ChannelTabHelper;
-import org.schabi.newpipe.util.Constants;
 import org.schabi.newpipe.util.DeviceUtils;
 import org.schabi.newpipe.util.ExtractorHelper;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.PermissionHelper;
 import org.schabi.newpipe.util.ThemeHelper;
-import org.schabi.newpipe.util.external_communication.ShareUtils;
 import org.schabi.newpipe.util.urlfinder.UrlFinder;
 import org.schabi.newpipe.views.FocusOverlayView;
 
@@ -196,7 +194,7 @@ public class RouterActivity extends AppCompatActivity {
         // Don't overlap the DialogFragment after rotating the screen
         // If there's no DialogFragment, we're either starting afresh
         // or we didn't make it to PlaylistDialog or DownloadDialog before the orientation change
-        if (getSupportFragmentManager().getFragments().isEmpty()) {
+        if (!isFinishing() && getSupportFragmentManager().getFragments().isEmpty()) {
             // Start over from scratch
             handleUrl(currentUrl);
         }
@@ -281,94 +279,15 @@ public class RouterActivity extends AppCompatActivity {
     }
 
     protected void showUnsupportedUrlDialog(final String url) {
-        final Context context = getThemeWrapperContext();
-        new AlertDialog.Builder(context)
-                .setTitle(R.string.unsupported_url)
-                .setMessage(R.string.unsupported_url_dialog_message)
-                .setIcon(R.drawable.ic_share)
-                .setPositiveButton(R.string.open_in_browser,
-                        (dialog, which) -> ShareUtils.openUrlInBrowser(this, url))
-                .setNegativeButton(R.string.share,
-                        (dialog, which) -> ShareUtils.shareText(this, "", url)) // no subject
-                .setNeutralButton(R.string.cancel, null)
-                .setOnDismissListener(dialog -> finish())
-                .show();
+        Toast.makeText(this, R.string.unsupported_url, Toast.LENGTH_SHORT).show();
+        finish();
     }
 
     protected void onSuccess() {
-        final SharedPreferences preferences = PreferenceManager
-                .getDefaultSharedPreferences(this);
-
-        final ChoiceAvailabilityChecker choiceChecker = new ChoiceAvailabilityChecker(
-                getChoicesForService(currentService, currentLinkType),
-                preferences.getString(getString(R.string.preferred_open_action_key),
-                        getString(R.string.preferred_open_action_default)));
-
-        // Check for non-player related choices
-        if (choiceChecker.isAvailableAndSelected(
-                R.string.show_info_key,
-                R.string.download_key,
-                R.string.add_to_playlist_key)) {
-            handleChoice(choiceChecker.getSelectedChoiceKey());
-            return;
-        }
-        // Check if the choice is player related
-        if (choiceChecker.isAvailableAndSelected(
-                R.string.video_player_key,
-                R.string.background_player_key,
-                R.string.popup_player_key,
-                R.string.enqueue_key)) {
-
-            final String selectedChoice = choiceChecker.getSelectedChoiceKey();
-
-            final boolean isExtVideoEnabled = preferences.getBoolean(
-                    getString(R.string.use_external_video_player_key), false);
-            final boolean isExtAudioEnabled = preferences.getBoolean(
-                    getString(R.string.use_external_audio_player_key), false);
-            final boolean isVideoPlayerSelected =
-                    selectedChoice.equals(getString(R.string.video_player_key))
-                            || selectedChoice.equals(getString(R.string.popup_player_key));
-            final boolean isAudioPlayerSelected =
-                    selectedChoice.equals(getString(R.string.background_player_key));
-            final boolean isEnqueueSelected =
-                    selectedChoice.equals(getString(R.string.enqueue_key));
-
-            if (currentLinkType != LinkType.STREAM
-                    && ((isExtAudioEnabled && isAudioPlayerSelected)
-                    || (isExtVideoEnabled && isVideoPlayerSelected))
-            ) {
-                Toast.makeText(this, R.string.external_player_unsupported_link_type,
-                        Toast.LENGTH_LONG).show();
-                handleChoice(getString(R.string.show_info_key));
-                return;
-            }
-
-            final var capabilities = currentService.getServiceInfo().getMediaCapabilities();
-
-            // Check if the service supports the choice
-            if ((isVideoPlayerSelected && capabilities.contains(VIDEO))
-                    || (isAudioPlayerSelected && capabilities.contains(AUDIO))
-                    || (isEnqueueSelected && (capabilities.contains(VIDEO)
-                    || capabilities.contains(AUDIO)))) {
-                handleChoice(selectedChoice);
-            } else {
-                handleChoice(getString(R.string.show_info_key));
-            }
-            return;
-        }
-
-        // Default / Ask always
-        final List<AdapterChoiceItem> availableChoices = choiceChecker.getAvailableChoices();
-        switch (availableChoices.size()) {
-            case 1:
-                handleChoice(availableChoices.get(0).key);
-                break;
-            case 0:
-                handleChoice(getString(R.string.show_info_key));
-                break;
-            default:
-                showDialog(availableChoices);
-                break;
+        if (currentLinkType == LinkType.STREAM) {
+            handleChoice(getString(R.string.download_key));
+        } else {
+            showUnsupportedUrlDialog(currentUrl);
         }
     }
 
@@ -598,12 +517,7 @@ public class RouterActivity extends AppCompatActivity {
     }
 
     private void handleText() {
-        final String searchString = getIntent().getStringExtra(Intent.EXTRA_TEXT);
-        final int serviceId = getIntent().getIntExtra(Constants.KEY_SERVICE_ID, 0);
-        final Intent intent = new Intent(getThemeWrapperContext(), MainActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        startActivity(intent);
-        NavigationHelper.openSearch(getThemeWrapperContext(), serviceId, searchString);
+        Toast.makeText(this, R.string.unsupported_url, Toast.LENGTH_SHORT).show();
     }
 
     private void handleChoice(final String selectedChoiceKey) {

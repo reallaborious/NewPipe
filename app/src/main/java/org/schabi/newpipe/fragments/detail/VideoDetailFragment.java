@@ -9,7 +9,6 @@ import static org.schabi.newpipe.player.helper.PlayerHelper.globalScreenOrientat
 import static org.schabi.newpipe.player.helper.PlayerHelper.isClearingQueueConfirmationRequired;
 import static org.schabi.newpipe.util.DependentPreferenceHelper.getResumePlaybackEnabled;
 import static org.schabi.newpipe.util.ExtractorHelper.showMetaInfoInTextView;
-import static org.schabi.newpipe.util.ListHelper.getUrlAndNonTorrentStreams;
 import static org.schabi.newpipe.util.NavigationHelper.openPlayQueue;
 
 import android.animation.ValueAnimator;
@@ -77,11 +76,9 @@ import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.extractor.comments.CommentsInfoItem;
 import org.schabi.newpipe.extractor.exceptions.ContentNotSupportedException;
 import org.schabi.newpipe.extractor.exceptions.ExtractionException;
-import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.Stream;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.extractor.stream.StreamType;
-import org.schabi.newpipe.extractor.stream.VideoStream;
 import org.schabi.newpipe.fragments.BackPressable;
 import org.schabi.newpipe.fragments.BaseStateFragment;
 import org.schabi.newpipe.fragments.EmptyFragment;
@@ -107,14 +104,11 @@ import org.schabi.newpipe.player.ui.MainPlayerUi;
 import org.schabi.newpipe.player.ui.VideoPlayerUi;
 import org.schabi.newpipe.util.Constants;
 import org.schabi.newpipe.util.DeviceUtils;
-import org.schabi.newpipe.util.ExtractorHelper;
-import org.schabi.newpipe.util.InfoCache;
-import org.schabi.newpipe.util.ListHelper;
+import org.schabi.newpipe.offline.LocalPlayback;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.PermissionHelper;
 import org.schabi.newpipe.util.PlayButtonHelper;
-import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.util.external_communication.KoreUtils;
 import org.schabi.newpipe.util.external_communication.ShareUtils;
@@ -318,9 +312,9 @@ public final class VideoDetailFragment
         super.onCreate(savedInstanceState);
 
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
-        showComments = prefs.getBoolean(getString(R.string.show_comments_key), true);
-        showRelatedItems = prefs.getBoolean(getString(R.string.show_next_video_key), true);
-        showDescription = prefs.getBoolean(getString(R.string.show_description_key), true);
+        showComments = false;
+        showRelatedItems = false;
+        showDescription = false;
         selectedTabTag = prefs.getString(
                 getString(R.string.stream_info_selected_tab_key), COMMENTS_TAB_TAG);
         prefs.registerOnSharedPreferenceChangeListener(preferenceChangeListener);
@@ -462,19 +456,6 @@ public final class VideoDetailFragment
 
     private void setOnClickListeners() {
         binding.detailTitleRootLayout.setOnClickListener(v -> toggleTitleAndSecondaryControls());
-        binding.detailUploaderRootLayout.setOnClickListener(makeOnClickListener(info -> {
-            if (isEmpty(info.getSubChannelUrl())) {
-                if (!isEmpty(info.getUploaderUrl())) {
-                    openChannel(info.getUploaderUrl(), info.getUploaderName());
-                }
-
-                if (DEBUG) {
-                    Log.i(TAG, "Can't open sub-channel because we got no channel URL");
-                }
-            } else {
-                openChannel(info.getSubChannelUrl(), info.getSubChannelName());
-            }
-        }));
         binding.detailThumbnailRootLayout.setOnClickListener(v -> {
             autoPlayEnabled = true; // forcefully start playing
             // FIXME Workaround #7427
@@ -555,14 +536,6 @@ public final class VideoDetailFragment
         binding.detailTitleRootLayout.setOnLongClickListener(makeOnLongClickListener(info ->
                 ShareUtils.copyToClipboard(requireContext(),
                         binding.detailVideoTitleView.getText().toString())));
-        binding.detailUploaderRootLayout.setOnLongClickListener(makeOnLongClickListener(info -> {
-            if (isEmpty(info.getSubChannelUrl())) {
-                Log.w(TAG, "Can't open parent channel because we got no parent channel URL");
-            } else {
-                openChannel(info.getUploaderUrl(), info.getUploaderName());
-            }
-        }));
-
         binding.detailControlsBackground.setOnLongClickListener(makeOnLongClickListener(info ->
             openBackgroundPlayer(true)
         ));
@@ -627,11 +600,9 @@ public final class VideoDetailFragment
 
         binding.detailThumbnailRootLayout.requestFocus();
 
-        binding.detailControlsPlayWithKodi.setVisibility(
-                KoreUtils.shouldShowPlayWithKodi(requireContext(), serviceId)
-                        ? View.VISIBLE
-                        : View.GONE
-        );
+        binding.detailControlsPlayWithKodi.setVisibility(View.GONE);
+        binding.detailControlsOpenInBrowser.setVisibility(View.GONE);
+        binding.detailControlsShare.setVisibility(View.GONE);
         binding.detailControlsCrashThePlayer.setVisibility(
                 DEBUG && PreferenceManager.getDefaultSharedPreferences(getContext())
                         .getBoolean(getString(R.string.show_crash_the_player_key), false)
@@ -856,7 +827,7 @@ public final class VideoDetailFragment
 
     private void runWorker(final boolean forceLoad, final boolean addToBackStack) {
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
-        currentWorker = ExtractorHelper.getStreamInfo(serviceId, url, forceLoad)
+        currentWorker = LocalPlayback.info(serviceId, url)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(result -> {
@@ -882,8 +853,18 @@ public final class VideoDetailFragment
                             openVideoPlayerAutoFullscreen();
                         }
                     }
-                }, throwable -> showError(new ErrorInfo(throwable, UserAction.REQUESTED_STREAM,
-                        url == null ? "no url" : url, serviceId, url)));
+                }, error -> {
+                    isLoading.set(false);
+                    final String message = getString(R.string.offline_failed, title);
+                    if (playQueue != null && playQueue.skipUnavailable()) {
+                        Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show();
+                        final PlayQueueItem next = playQueue.getItem();
+                        selectAndLoadVideo(next.getServiceId(), next.getUrl(),
+                                next.getTitle(), playQueue);
+                    } else {
+                        showTextError(message);
+                    }
+                });
     }
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -1061,10 +1042,6 @@ public final class VideoDetailFragment
     }
 
     private void openBackgroundPlayer(final boolean append) {
-        final boolean useExternalAudioPlayer = PreferenceManager
-                .getDefaultSharedPreferences(activity)
-                .getBoolean(activity.getString(R.string.use_external_audio_player_key), false);
-
         toggleFullscreenIfInFullscreenMode();
 
         if (isPlayerAvailable()) {
@@ -1072,11 +1049,7 @@ public final class VideoDetailFragment
             player.setRecovery();
         }
 
-        if (useExternalAudioPlayer) {
-            showExternalAudioPlaybackDialog();
-        } else {
-            openNormalBackgroundPlayer(append);
-        }
+        openNormalBackgroundPlayer(append);
     }
 
     private void openPopupPlayer(final boolean append) {
@@ -1126,12 +1099,7 @@ public final class VideoDetailFragment
             onScreenRotationButtonClicked();
         }
 
-        if (PreferenceManager.getDefaultSharedPreferences(activity)
-                .getBoolean(this.getString(R.string.use_external_video_player_key), false)) {
-            showExternalVideoPlaybackDialog();
-        } else {
-            replaceQueueIfUserConfirms(this::openMainPlayer);
-        }
+        replaceQueueIfUserConfirms(this::openMainPlayer);
     }
 
     /**
@@ -1240,39 +1208,9 @@ public final class VideoDetailFragment
         this.autoPlayEnabled = autoPlay;
     }
 
-    private void startOnExternalPlayer(@NonNull final Context context,
-                                       @NonNull final StreamInfo info,
-                                       @NonNull final Stream selectedStream) {
-        NavigationHelper.playOnExternalPlayer(context, currentInfo.getName(),
-                currentInfo.getSubChannelName(), selectedStream);
-
-        final HistoryRecordManager recordManager = new HistoryRecordManager(requireContext());
-        disposables.add(recordManager.onViewed(info).onErrorComplete()
-                .subscribe(
-                        ignored -> { /* successful */ },
-                        error -> showSnackBarError(
-                                new ErrorInfo(
-                                        error,
-                                        UserAction.PLAY_STREAM,
-                                        "Got an error when modifying history on viewed"
-                                )
-                        )
-                ));
-    }
-
-    private boolean isExternalPlayerEnabled() {
-        return PreferenceManager.getDefaultSharedPreferences(requireContext())
-                .getBoolean(getString(R.string.use_external_video_player_key), false);
-    }
-
-    // This method overrides default behaviour when setAutoPlay() is called.
-    // Don't auto play if the user selected an external player or disabled it in settings
     private boolean isAutoplayEnabled() {
         return autoPlayEnabled
-                && !isExternalPlayerEnabled()
-                && (!isPlayerAvailable() || player.videoPlayerSelected())
-                && bottomSheetState != BottomSheetBehavior.STATE_HIDDEN
-                && PlayerHelper.isAutoplayAllowedByUser(requireContext());
+                && bottomSheetState != BottomSheetBehavior.STATE_HIDDEN;
     }
 
     private void tryAddVideoPlayerView() {
@@ -1492,10 +1430,7 @@ public final class VideoDetailFragment
 
         super.showLoading();
 
-        //if data is already cached, transition from VISIBLE -> INVISIBLE -> VISIBLE is not required
-        if (!ExtractorHelper.isCached(serviceId, url, InfoCache.Type.STREAM)) {
-            binding.detailContentRootHiding.setVisibility(View.INVISIBLE);
-        }
+        binding.detailContentRootHiding.setVisibility(View.INVISIBLE);
 
         animate(binding.detailThumbnailPlayButton, false, 50);
         animate(binding.detailDurationView, false, 100);
@@ -1638,8 +1573,10 @@ public final class VideoDetailFragment
             }
         }
 
-        binding.detailControlsDownload.setVisibility(
-                StreamTypeUtil.isLiveStream(info.getStreamType()) ? View.GONE : View.VISIBLE);
+        binding.detailControlsDownload.setVisibility(View.GONE);
+        binding.detailToggleSecondaryControlsView.setVisibility(View.GONE);
+        binding.detailTitleRootLayout.setClickable(false);
+        binding.detailUploaderRootLayout.setVisibility(View.GONE);
         binding.detailControlsBackground.setVisibility(
                 info.getAudioStreams().isEmpty() && info.getVideoStreams().isEmpty()
                         ? View.GONE : View.VISIBLE);
@@ -2180,93 +2117,6 @@ public final class VideoDetailFragment
                 .show();
     }
 
-    private void showExternalVideoPlaybackDialog() {
-        if (currentInfo == null) {
-            return;
-        }
-
-        final AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        builder.setTitle(R.string.select_quality_external_players);
-        builder.setNeutralButton(R.string.open_in_browser, (dialog, i) ->
-                ShareUtils.openUrlInBrowser(requireActivity(), url));
-
-        final List<VideoStream> videoStreamsForExternalPlayers =
-                ListHelper.getSortedStreamVideosList(
-                        activity,
-                        getUrlAndNonTorrentStreams(currentInfo.getVideoStreams()),
-                        getUrlAndNonTorrentStreams(currentInfo.getVideoOnlyStreams()),
-                        false,
-                        false
-                );
-
-        if (videoStreamsForExternalPlayers.isEmpty()) {
-            builder.setMessage(R.string.no_video_streams_available_for_external_players);
-            builder.setPositiveButton(R.string.ok, null);
-
-        } else {
-            final int selectedVideoStreamIndexForExternalPlayers =
-                    ListHelper.getDefaultResolutionIndex(activity, videoStreamsForExternalPlayers);
-            final CharSequence[] resolutions = videoStreamsForExternalPlayers.stream()
-                    .map(VideoStream::getResolution).toArray(CharSequence[]::new);
-
-            builder.setSingleChoiceItems(resolutions, selectedVideoStreamIndexForExternalPlayers,
-                    null);
-            builder.setNegativeButton(R.string.cancel, null);
-            builder.setPositiveButton(R.string.ok, (dialog, i) -> {
-                final int index = ((AlertDialog) dialog).getListView().getCheckedItemPosition();
-                // We don't have to manage the index validity because if there is no stream
-                // available for external players, this code will be not executed and if there is
-                // no stream which matches the default resolution, 0 is returned by
-                // ListHelper.getDefaultResolutionIndex.
-                // The index cannot be outside the bounds of the list as its always between 0 and
-                // the list size - 1, .
-                startOnExternalPlayer(activity, currentInfo,
-                        videoStreamsForExternalPlayers.get(index));
-            });
-        }
-        builder.show();
-    }
-
-    private void showExternalAudioPlaybackDialog() {
-        if (currentInfo == null) {
-            return;
-        }
-
-        final List<AudioStream> audioStreams = getUrlAndNonTorrentStreams(
-                currentInfo.getAudioStreams());
-        final List<AudioStream> audioTracks =
-                ListHelper.getFilteredAudioStreams(activity, audioStreams);
-
-        if (audioTracks.isEmpty()) {
-            Toast.makeText(activity, R.string.no_audio_streams_available_for_external_players,
-                    Toast.LENGTH_SHORT).show();
-        } else if (audioTracks.size() == 1) {
-            startOnExternalPlayer(activity, currentInfo, audioTracks.get(0));
-        } else {
-            final int selectedAudioStream =
-                    ListHelper.getDefaultAudioFormat(activity, audioTracks);
-            final CharSequence[] trackNames = audioTracks.stream()
-                    .map(audioStream -> Localization.audioTrackName(activity, audioStream))
-                    .toArray(CharSequence[]::new);
-
-            new AlertDialog.Builder(activity)
-                    .setTitle(R.string.select_audio_track_external_players)
-                    .setNeutralButton(R.string.open_in_browser, (dialog, i) ->
-                            ShareUtils.openUrlInBrowser(requireActivity(), url))
-                    .setSingleChoiceItems(trackNames, selectedAudioStream, null)
-                    .setNegativeButton(R.string.cancel, null)
-                    .setPositiveButton(R.string.ok, (dialog, i) -> {
-                        final int index = ((AlertDialog) dialog).getListView()
-                                .getCheckedItemPosition();
-                        startOnExternalPlayer(activity, currentInfo, audioTracks.get(index));
-                    })
-                    .show();
-        }
-    }
-
-    /*
-     * Remove unneeded information while waiting for a next task
-     * */
     private void cleanUp() {
         // New beginning
         stack.clear();

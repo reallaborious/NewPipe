@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_videos">Local videos</string>
+    <string name="offline_add">Add videos</string>
+    <string name="offline_link">Download from link</string>
+    <string name="offline_missing">Video unavailable. Check the file and its read permission.</string>
+    <string name="offline_failed">Cannot play “%1$s”. Check the local file and its read permission.</string>
+    <string name="offline_video_only">Choose a downloaded video to play here.</string>
+    <string name="offline_empty">Add videos from this device or download one from a link.</string>
+    <string name="offline_no_playlists">Use the menu beside a video to create a playlist.</string>
+    <string name="offline_error">Could not load or save your library.</string>
+    <string name="offline_grant">Access could not be saved. Choose the video from device storage.</string>
+    <string name="offline_url">Video URL</string>
+    <string name="offline_count">%1$s (%2$d)</string>
+</resources>
