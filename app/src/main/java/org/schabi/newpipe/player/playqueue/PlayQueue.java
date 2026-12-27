@@ -306,7 +306,10 @@ public abstract class PlayQueue implements Serializable {
         move(size() - 1, currentIndex + 1);
     }
 
-    /** Drop an unavailable item only when there is a successor. Never wrap on failure. */
+    /**
+     * Drop an unavailable item only when there is a successor. Never wrap on failure.
+     * @return whether playback can continue with the next item
+     */
     public synchronized boolean skipUnavailable() {
         if (getIndex() + 1 >= size()) {
             return false;

@@ -37,10 +37,15 @@
             android:contentDescription="@string/title_activity_play_queue"
             android:src="@drawable/ic_playlist_play" />
     </LinearLayout>
-    <ListView
-        android:id="@+id/library"
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/refreshLibrary"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:clipToPadding="false"
-        android:paddingBottom="100dp" />
+        android:layout_height="match_parent">
+        <ListView
+            android:id="@+id/library"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingBottom="100dp" />
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 </LinearLayout>

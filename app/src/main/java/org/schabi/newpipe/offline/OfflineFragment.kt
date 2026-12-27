@@ -56,6 +56,7 @@ class OfflineFragment : Fragment(R.layout.fragment_offline) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val ui = FragmentOfflineBinding.bind(view)
         ui.library.adapter = adapter
+        ui.refreshLibrary.setOnRefreshListener { refresh() }
         ui.addVideos.setOnClickListener {
             picker.launch(
                 Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -105,6 +106,7 @@ class OfflineFragment : Fragment(R.layout.fragment_offline) {
                     }, { videoActions(name, video.location) })
                 }.sortedBy { it.label.lowercase() }
             }.subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
+                .doFinally { view?.let { FragmentOfflineBinding.bind(it).refreshLibrary.isRefreshing = false } }
                 .subscribe({
                     videos = it
                     render()
