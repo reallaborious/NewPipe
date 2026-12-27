@@ -1,0 +1,27 @@
+name: Offline debug APK
+on:
+  push:
+    branches: [offline-playback]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    if: github.repository == 'reallaborious/NewPipe'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: ./gradlew :app:assembleDebug -DskipFormatKtlint
+      - uses: actions/upload-artifact@v7
+        with:
+          name: NewPipe
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - run: ./gradlew :app:testDebugUnitTest -DskipFormatKtlint
