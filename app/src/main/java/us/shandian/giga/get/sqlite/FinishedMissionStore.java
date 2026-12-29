@@ -178,6 +178,13 @@ public class FinishedMissionStore extends SQLiteOpenHelper {
     // Data source methods
     ///////////////////////////////////
 
+    /** Newest completed videos first. The caller owns the cursor. */
+    public Cursor completedVideos() {
+        return getReadableDatabase().query(FINISHED_TABLE_NAME,
+                new String[]{KEY_SOURCE, KEY_PATH}, KEY_KIND + " = ?", new String[]{"v"},
+                null, null, KEY_TIMESTAMP + " DESC, rowid DESC");
+    }
+
     public ArrayList<FinishedMission> loadFinishedMissions() {
         SQLiteDatabase database = getReadableDatabase();
         Cursor cursor = database.query(FINISHED_TABLE_NAME, null, null,
