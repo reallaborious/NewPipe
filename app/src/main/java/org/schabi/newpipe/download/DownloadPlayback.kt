@@ -2,8 +2,10 @@
 package org.schabi.newpipe.download
 
 import android.content.Context
-import android.media.MediaMetadataRetriever
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
+import android.util.Log
 import com.google.android.exoplayer2.source.MediaSource
 import com.google.android.exoplayer2.source.ProgressiveMediaSource
 import com.google.android.exoplayer2.upstream.ContentDataSource
@@ -20,7 +22,12 @@ import us.shandian.giga.get.sqlite.FinishedMissionStore
 object DownloadPlayback {
     @JvmStatic
     fun stream(service: Int, url: String, title: String?, forceLoad: Boolean): Single<StreamInfo> = Single.defer {
-        val local = runCatching { find(App.instance, service, url, title) }.getOrNull()
+        val local = try {
+            find(App.instance, service, url, title)
+        } catch (error: Exception) {
+            Log.w("DownloadPlayback", "Could not query downloads", error)
+            null
+        }
         if (local == null) ExtractorHelper.getStreamInfo(service, url, forceLoad) else Single.just<StreamInfo>(local)
     }
 
@@ -47,37 +54,42 @@ object DownloadPlayback {
     private fun find(context: Context, service: Int, url: String, title: String?): LocalInfo? {
         if (url.isBlank()) return null
         val id = youtubeId(url)
-        FinishedMissionStore(context).use { store ->
+        val store = FinishedMissionStore(context)
+        try {
             store.completedVideos().use { rows ->
                 while (rows.moveToNext()) {
                     val source = rows.getString(0)
                     if (source != url && (id == null || youtubeId(source) != id)) continue
                     val uri = Uri.parse(rows.getString(1))
                     if (uri.scheme != "file" && uri.scheme != "content") continue
-                    val seconds = runCatching { duration(context, uri) }.getOrNull() ?: continue
+                    val seconds = try {
+                        duration(context, uri)
+                    } catch (error: Exception) {
+                        Log.d("DownloadPlayback", "Skipped unavailable file: " + error.javaClass.simpleName)
+                        null
+                    } ?: continue
                     val name = title?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment ?: url
                     return LocalInfo(service, url, name, uri.toString(), seconds)
                 }
             }
+        } finally {
+            store.close()
         }
         return null
     }
 
     private fun duration(context: Context, uri: Uri): Long? {
-        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { fd ->
-            if (fd.length == 0L) return null
-            val reader = MediaMetadataRetriever()
-            try {
-                if (fd.declaredLength < 0) {
-                    reader.setDataSource(fd.fileDescriptor)
-                } else {
-                    reader.setDataSource(fd.fileDescriptor, fd.startOffset, fd.declaredLength)
+        val reader = MediaExtractor()
+        try {
+            reader.setDataSource(context, uri, null)
+            for (index in 0 until reader.trackCount) {
+                val format = reader.getTrackFormat(index)
+                if (format.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true) {
+                    return if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) / 1000000 else -1L
                 }
-                if (reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != "yes") return null
-                return reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.div(1000) ?: -1L
-            } finally {
-                reader.release()
             }
+        } finally {
+            reader.release()
         }
         return null
     }

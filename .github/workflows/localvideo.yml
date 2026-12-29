@@ -47,7 +47,7 @@ jobs:
             adb install -g app/build/outputs/apk/debug/*.apk
             adb install -t app/build/outputs/apk/androidTest/debug/*.apk
             adb shell am instrument -w -e class org.schabi.newpipe.download.LocalVideoTest org.schabi.newpipe.debug.downloadfirst.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.txt
-            adb logcat -d -s AndroidRuntime:E Player:D VideoDetailFragment:D MediaSourceManager:D | tail -160
+            adb logcat -d -s AndroidRuntime:E DownloadPlayback:D Player:D VideoDetailFragment:D MediaSourceManager:D | tail -160
             grep -Fq 'OK (2 tests)' instrumentation.txt
       - uses: actions/upload-artifact@v7
         if: always()
