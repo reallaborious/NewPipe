@@ -80,7 +80,7 @@ object DownloadPlayback {
         ) {
         init {
             duration = seconds
-            uploaderName = App.instance.getString(R.string.downloads_title)
+            uploaderName = App.instance.getString(if (video) R.string.local_playing_video else R.string.local_playing_audio)
             if (video) {
                 videoStreams = listOf(
                     VideoStream.Builder().setId(location).setContent(location, true)

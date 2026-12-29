@@ -4,4 +4,7 @@
     <string name="local_video_error">Download missing or unreadable. Check Storage permission and download folders.</string>
     <string name="local_ambiguous">Several streams match this filename. Use a filename with the video ID.</string>
     <string name="play_audio_only">Play audio only</string>
+    <string name="local_playing_audio">Downloaded audio</string>
+    <string name="local_playing_video">Downloaded video</string>
+    <string name="storage_read_denied">Allow Storage access to find existing downloads, or select your folders in Download settings.</string>
 </resources>

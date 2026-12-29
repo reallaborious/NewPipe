@@ -1122,6 +1122,11 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
                 case VIDEO_STREAM:
                 case POST_LIVE_STREAM:
+                    // A local file has no quality selector. Still restore the surface that
+                    // the preceding audio-only item hid, before checking the quality menu.
+                    binding.surfaceView.setVisibility(View.VISIBLE);
+                    binding.endScreen.setVisibility(View.GONE);
+                    binding.playbackEndTime.setVisibility(View.VISIBLE);
                     if (player.getCurrentMetadata() != null
                             && player.getCurrentMetadata().getMaybeQuality().isEmpty()
                             || (info.getVideoStreams().isEmpty()
@@ -1133,8 +1138,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                     buildAudioTrackMenu();
 
                     binding.qualityTextView.setVisibility(View.VISIBLE);
-                    binding.surfaceView.setVisibility(View.VISIBLE);
-                    // fallthrough
+                    break;
                 default:
                     binding.endScreen.setVisibility(View.GONE);
                     binding.playbackEndTime.setVisibility(View.VISIBLE);

@@ -11,7 +11,7 @@ media files stay where they are. No linking or playlist conversion is required.
    video and audio directories under Settings → Download. With no folder chosen
    on Android 9, NewPipe checks Movies/NewPipe and Music/NewPipe in shared storage.
    For document folders grant access with the Android folder picker.
-2. Tap an existing row in a saved playlist with airplane mode on. The queue
+2. Tap an existing row in a saved playlist with airplane mode on. Look for **Downloaded audio** or **Downloaded video** in the details. The queue
    should start there, retain earlier rows and automatically advance. A local
    audio file plays without video. Repeat with connectivity enabled and then
    enable airplane mode, seek forward and wait for the next downloaded row.

@@ -1449,6 +1449,7 @@ public final class VideoDetailFragment
     public void showLoading() {
 
         super.showLoading();
+        binding.detailControlsBackground.setEnabled(false);
 
         //if data is already cached, transition from VISIBLE -> INVISIBLE -> VISIBLE is not required
         if (!ExtractorHelper.isCached(serviceId, url, InfoCache.Type.STREAM)) {
@@ -1600,6 +1601,7 @@ public final class VideoDetailFragment
         binding.detailControlsDownload.setVisibility(
                 StreamTypeUtil.isLiveStream(info.getStreamType()) || DownloadPlayback.isLocal(info)
                         ? View.GONE : View.VISIBLE);
+        binding.detailControlsBackground.setEnabled(true);
         binding.detailControlsBackground.setVisibility(
                 info.getAudioStreams().isEmpty() && !DownloadPlayback.isLocal(info)
                         ? View.GONE : View.VISIBLE);

@@ -28,6 +28,8 @@ import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.extractor.stream.VideoStream
 import org.schabi.newpipe.local.playlist.LocalPlaylistManager
 import org.schabi.newpipe.player.helper.PlayerHolder
+import org.schabi.newpipe.settings.tabs.Tab
+import org.schabi.newpipe.settings.tabs.TabsManager
 import org.schabi.newpipe.util.FilenameUtils
 import org.schabi.newpipe.util.InfoCache
 import org.schabi.newpipe.util.NavigationHelper
@@ -159,6 +161,47 @@ class PlaylistMediaTest {
     }
 
     @Test
+    fun downloadsRowPlaysAudioInternally() {
+        val audio = copy("tone.m4a", File(context.cacheDir, "local audio.m4a"))
+        val store = FinishedMissionStore(context)
+        val monitor = instrumentation.addMonitor(LocalVideoActivity::class.java.name, null, false)
+        try {
+            store.writableDatabase.execSQL(
+                "INSERT INTO finished_missions(path,url,bytes_downloaded,timestamp,kind) VALUES (?,?,?,?,?)",
+                arrayOf<Any>(Uri.fromFile(audio).toString(), "https://youtu.be/sound123456", audio.length(), 30L, "a")
+            )
+            ActivityScenario.launch(DownloadActivity::class.java).use { scenario ->
+                lateinit var activity: DownloadActivity
+                scenario.onActivity { activity = it }
+                await("Downloads row missing") {
+                    val views = ArrayList<View>()
+                    activity.window.decorView.findViewsWithText(views, audio.name, View.FIND_VIEWS_WITH_TEXT)
+                    var target = views.firstOrNull { it.isShown }
+                    while (target != null && !target.isClickable) target = target.parent as? View
+                    target?.performClick() == true
+                }
+                val viewer = instrumentation.waitForMonitorWithTimeout(monitor, 10000) ?: error("Internal player didn't open")
+                try {
+                    await("No sound in Downloads player") {
+                        val root = viewer.findViewById<android.view.ViewGroup>(android.R.id.content)
+                        val surface = root.getChildAt(0) as com.google.android.exoplayer2.ui.PlayerView
+                        val engine = surface.player as? com.google.android.exoplayer2.ExoPlayer ?: return@await false
+                        engine.isPlaying && engine.currentMediaItem?.localConfiguration?.uri == Uri.fromFile(audio) &&
+                            (engine.audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
+                    }
+                } finally {
+                    instrumentation.runOnMainSync { viewer.finish() }
+                }
+            }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+            store.writableDatabase.delete("finished_missions", "timestamp = 30", null)
+            store.close()
+            audio.delete()
+        }
+    }
+
+    @Test
     fun audioMissionAndCollision() {
         val audio = copy("tone.m4a", File(context.cacheDir, "collision.m4a"))
         val store = FinishedMissionStore(context)
@@ -208,18 +251,24 @@ class PlaylistMediaTest {
             }
         }
         val cache = InfoCache.getInstance()
-        cache.putInfo(1, url, info, InfoCache.Type.STREAM)
-        prefs.edit().putString(context.getString(R.string.autoplay_key), context.getString(R.string.autoplay_never_key)).apply()
+        // A failed kiosk or comments request clears InfoCache. Isolate the test from both.
+        TabsManager.getManager(context).saveTabs(listOf(Tab.BlankTab()))
+        prefs.edit().putBoolean(context.getString(R.string.show_comments_key), false)
+            .putString(context.getString(R.string.autoplay_key), context.getString(R.string.autoplay_never_key)).apply()
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 lateinit var activity: MainActivity
                 scenario.onActivity {
                     activity = it
+                    cache.putInfo(1, url, info, InfoCache.Type.STREAM)
                     NavigationHelper.openVideoDetailFragment(it, it.supportFragmentManager, 1, url, info.name, null, false)
                 }
                 await("Play audio only missing") {
                     val button = activity.findViewById<TextView>(R.id.detail_controls_background)
-                    button != null && button.isShown && button.text.toString() == "Play audio only" && button.performClick()
+                    if (button == null || !button.isShown || !button.isEnabled) return@await false
+                    assertEquals("Play audio only", button.text.toString())
+                    assertTrue(info === cache.getFromKey(1, url, InfoCache.Type.STREAM))
+                    button.performClick()
                 }
                 await("Built-in audio player did not decode the audio stream") {
                     val player = holder.player.orElse(null) ?: return@await false

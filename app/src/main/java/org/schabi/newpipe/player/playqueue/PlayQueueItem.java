@@ -139,6 +139,10 @@ public class PlayQueueItem implements Serializable {
         return error;
     }
 
+    public boolean isLocalRequired() {
+        return localRequired;
+    }
+
     public void requireLocal() {
         localRequired = true;
     }

@@ -666,6 +666,10 @@ public class MainActivity extends AppCompatActivity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         for (final int i : grantResults) {
             if (i == PackageManager.PERMISSION_DENIED) {
+                if (requestCode == 831) {
+                    android.widget.Toast.makeText(this, R.string.storage_read_denied,
+                            android.widget.Toast.LENGTH_LONG).show();
+                }
                 return;
             }
         }
