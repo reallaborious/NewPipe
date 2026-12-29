@@ -7,6 +7,8 @@ import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.ViewTreeObserver;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.FragmentTransaction;
@@ -21,6 +23,13 @@ import us.shandian.giga.service.DownloadManagerService;
 import us.shandian.giga.ui.fragment.MissionsFragment;
 
 public class DownloadActivity extends AppCompatActivity {
+
+    private final ActivityResultLauncher<String[]> videoPicker = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri != null) {
+                    LocalVideoActivity.play(this, uri);
+                }
+            });
 
     private static final String MISSIONS_FRAGMENT_TAG = "fragment_tag";
 
@@ -83,6 +92,10 @@ public class DownloadActivity extends AppCompatActivity {
 
     @Override
     public boolean onOptionsItemSelected(final MenuItem item) {
+        if (item.getItemId() == R.id.open_local_video) {
+            videoPicker.launch(new String[]{"video/*"});
+            return true;
+        }
         switch (item.getItemId()) {
             case android.R.id.home:
                 onBackPressed();

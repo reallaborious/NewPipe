@@ -59,6 +59,7 @@ import com.google.android.material.snackbar.Snackbar;
 
 import org.schabi.newpipe.BuildConfig;
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.download.LocalVideoActivity;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
 import org.schabi.newpipe.error.UserAction;
@@ -668,6 +669,12 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
             }
         }
 
+        if (id == R.id.play_local_video) {
+            if (!checkInvalidFile(h.item.mission)) {
+                LocalVideoActivity.play(mContext, h.item.mission.storage.getUri());
+            }
+            return true;
+        }
         if (id == R.id.menu_item_share) {
             shareFile(h.item.mission);
             return true;
@@ -967,6 +974,8 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
                 source.setVisible(true);
             }
 
+            popupMenu.getMenu().findItem(R.id.play_local_video).setVisible(
+                    item.mission instanceof FinishedMission && item.mission.kind == 'v');
             popupMenu.show();
         }
 

@@ -1,0 +1,80 @@
+name: NewPipe with local video
+on:
+  push:
+    branches: [localvideo]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    if: github.repository == 'reallaborious/NewPipe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Build and test the app and sign both APKs together
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest -DskipFormatKtlint
+      - name: Verify the debug APK
+        run: |
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$signer" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: NewPipe
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          arch: x86
+          disable-animations: true
+          script: |
+            adb install -g app/build/outputs/apk/debug/*.apk
+            adb install -t app/build/outputs/apk/androidTest/debug/*.apk
+            adb shell am instrument -w -e class org.schabi.newpipe.download.LocalVideoTest org.schabi.newpipe.debug.localvideo.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.txt
+            adb logcat -d -s AndroidRuntime:E Player:D VideoDetailFragment:D MediaSourceManager:D | tail -160
+            grep -Fq 'OK (1 test)' instrumentation.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: LocalVideoTests
+          path: instrumentation.txt
+
+  publish:
+    if: github.repository == 'reallaborious/NewPipe' && github.ref == 'refs/heads/localvideo'
+    needs: debug
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the tested APK as a GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name NewPipe --dir dist
+          mv dist/app-debug.apk dist/NewPipe.apk
+          (cd dist && sha256sum NewPipe.apk > NewPipe.apk.sha256)
+          tag="localvideo-${GITHUB_SHA::12}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists: $tag"
+            exit 0
+          fi
+          gh release create "$tag" dist/NewPipe.apk dist/NewPipe.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "NewPipe with local video (${GITHUB_SHA::12})" \
+            --notes "Unofficial debug APK. Downloads > Open video from device, or use Play in NewPipe on a completed video. Build, unit tests, signature verification and Android 9 local video test passed. Source commit: $GITHUB_SHA."

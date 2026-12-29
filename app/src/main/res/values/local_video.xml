@@ -1,0 +1,5 @@
+<resources>
+    <string name="open_local_video">Open video from device</string>
+    <string name="play_local_video">Play in NewPipe</string>
+    <string name="local_video_error">Could not play this video.</string>
+</resources>
