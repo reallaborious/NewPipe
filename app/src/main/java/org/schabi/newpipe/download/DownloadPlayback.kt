@@ -55,10 +55,18 @@ object DownloadPlayback {
                     seconds = maxOf(seconds, format.getLong(MediaFormat.KEY_DURATION) / 1000000)
                 }
             }
+        } catch (_: IOException) {
+            // Android's extractor can lack a demuxer that the in-app ExoPlayer supports.
         } finally {
             reader.release()
         }
-        if (!audio && !video) throw IOException("No media tracks")
+        if (!audio && !video) {
+            val first = context.contentResolver.openInputStream(uri)?.use { it.read() }
+            if (first == null || first < 0) throw IOException("Empty download")
+            val suffix = uri.lastPathSegment.orEmpty().substringAfterLast('.').lowercase()
+            video = suffix !in setOf("m4a", "opus", "ogg", "mp3", "weba", "aac", "flac", "wav", "m4b") &&
+                context.contentResolver.getType(uri)?.startsWith("audio/") != true
+        }
         return LocalInfo(service, url, title, uri.toString(), seconds, video)
     }
 

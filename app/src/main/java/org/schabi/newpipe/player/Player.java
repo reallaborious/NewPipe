@@ -1160,6 +1160,12 @@ public final class Player implements PlaybackListener, Listener {
             changeState(STATE_BUFFERING);
         }
         simpleExoPlayer.setMediaSource(mediaSource, false);
+        // Preparing window zero before the selected window can surface an unrelated
+        // error from a missing earlier download before onPlaybackSynchronize runs.
+        if (playQueue != null && playQueue.getIndex() != simpleExoPlayer.getCurrentMediaItemIndex()
+                && playQueue.getIndex() < simpleExoPlayer.getMediaItemCount()) {
+            simpleExoPlayer.seekToDefaultPosition(playQueue.getIndex());
+        }
         simpleExoPlayer.prepare();
     }
 
@@ -1274,6 +1280,7 @@ public final class Player implements PlaybackListener, Listener {
     //////////////////////////////////////////////////////////////////////////*/
     //region Repeat and shuffle
 
+    @Override
     @RepeatMode
     public int getRepeatMode() {
         return exoPlayerIsNull() ? REPEAT_MODE_OFF : simpleExoPlayer.getRepeatMode();
