@@ -20,6 +20,14 @@ import org.schabi.newpipe.util.StreamTypeUtil
 @Dao
 @DaoReturnTypeConverters(RxDaoReturnTypeConverters::class)
 abstract class StreamDAO : BasicDAO<StreamEntity> {
+    data class DownloadTitle(val url: String, val title: String)
+
+    @Query("SELECT url, title FROM streams")
+    abstract fun downloadTitles(): List<DownloadTitle>
+
+    @Query("SELECT uid FROM streams WHERE service_id = :service AND url = :url")
+    abstract fun existingStreamId(service: Int, url: String): Long?
+
     @Query("SELECT * FROM streams")
     abstract override fun getAll(): Flowable<List<StreamEntity>>
 

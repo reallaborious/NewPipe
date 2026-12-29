@@ -22,7 +22,7 @@
             android:drawableStart="@drawable/ic_headset"
             android:drawablePadding="4dp"
             android:gravity="center_vertical"
-            android:text="@string/controls_background_title"
+            android:text="@string/play_audio_only"
             android:textColor="?attr/colorAccent"
             android:textSize="@dimen/channel_rss_title_size" />
     </LinearLayout>

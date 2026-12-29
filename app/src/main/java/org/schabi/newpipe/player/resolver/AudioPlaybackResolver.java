@@ -48,7 +48,18 @@ public class AudioPlaybackResolver implements PlaybackResolver {
     @Override
     @Nullable
     public MediaSource resolve(@NonNull final StreamInfo info) {
-        final MediaSource liveSource = PlaybackResolver.maybeBuildLiveMediaSource(dataSource, info);
+        return resolve(info, false);
+    }
+
+    @Nullable
+    public MediaSource resolveAudioOnly(@NonNull final StreamInfo info) {
+        return resolve(info, true);
+    }
+
+    @Nullable
+    private MediaSource resolve(@NonNull final StreamInfo info, final boolean audioOnly) {
+        final MediaSource liveSource = audioOnly ? null
+                : PlaybackResolver.maybeBuildLiveMediaSource(dataSource, info);
         if (liveSource != null) {
             return liveSource;
         }
@@ -63,6 +74,8 @@ public class AudioPlaybackResolver implements PlaybackResolver {
                     ListHelper.getAudioFormatIndex(context, audioStreams, audioTrack);
             stream = getStreamForIndex(audioIndex, audioStreams);
             tag = StreamInfoTag.of(info, audioStreams, audioIndex);
+        } else if (audioOnly) {
+            return null;
         } else {
             final List<VideoStream> videoStreams =
                     getPlayableStreams(info.getVideoStreams(), info.getServiceId());

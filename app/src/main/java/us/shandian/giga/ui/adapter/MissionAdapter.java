@@ -347,6 +347,10 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
     private void viewWithFileProvider(Mission mission) {
         if (checkInvalidFile(mission)) return;
 
+        if (mission.kind == 'a' || mission.kind == 'v') {
+            LocalVideoActivity.play(mContext, mission.storage.getUri());
+            return;
+        }
         String mimeType = resolveMimeType(mission);
 
         if (BuildConfig.DEBUG)
@@ -975,7 +979,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
             }
 
             popupMenu.getMenu().findItem(R.id.play_local_video).setVisible(
-                    item.mission instanceof FinishedMission && item.mission.kind == 'v');
+                    item.mission instanceof FinishedMission && (item.mission.kind == 'v' || item.mission.kind == 'a'));
             popupMenu.show();
         }
 

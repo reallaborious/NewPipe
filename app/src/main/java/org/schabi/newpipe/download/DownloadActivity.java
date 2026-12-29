@@ -93,7 +93,7 @@ public class DownloadActivity extends AppCompatActivity {
     @Override
     public boolean onOptionsItemSelected(final MenuItem item) {
         if (item.getItemId() == R.id.open_local_video) {
-            videoPicker.launch(new String[]{"video/*"});
+            videoPicker.launch(new String[]{"video/*", "audio/*"});
             return true;
         }
         switch (item.getItemId()) {

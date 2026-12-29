@@ -1,8 +1,7 @@
-name: NewPipe download first
+name: NewPipe local audio and video
 on:
   push:
-    branches: [downloadfirst]
-  workflow_dispatch:
+    branches: [localmedia]
 
 permissions:
   contents: read
@@ -24,11 +23,12 @@ jobs:
       - name: Verify the debug APK
         run: |
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          "$signer" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+          "$signer" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
           sha256sum app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v7
         with:
           name: NewPipe
+          retention-days: 3
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
       - name: Enable emulator acceleration
@@ -42,21 +42,18 @@ jobs:
           arch: x86
           disable-animations: true
           script: |
-            adb shell svc wifi disable
-            adb shell svc data disable
             adb install -g app/build/outputs/apk/debug/*.apk
             adb install -t app/build/outputs/apk/androidTest/debug/*.apk
-            adb shell am instrument -w -e class org.schabi.newpipe.download.LocalVideoTest org.schabi.newpipe.debug.downloadfirst.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.txt
-            adb logcat -d -s AndroidRuntime:E DownloadPlayback:D Player:D VideoDetailFragment:D MediaSourceManager:D | tail -160
-            grep -Fq 'OK (2 tests)' instrumentation.txt
+            bash doc/test-localmedia.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with:
+          retention-days: 3
           name: LocalVideoTests
           path: instrumentation.txt
 
   publish:
-    if: github.repository == 'reallaborious/NewPipe' && github.ref == 'refs/heads/downloadfirst'
+    if: github.repository == 'reallaborious/NewPipe' && github.ref == 'refs/heads/localmedia'
     needs: debug
     runs-on: ubuntu-latest
     permissions:
@@ -71,12 +68,12 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name NewPipe --dir dist
           mv dist/app-debug.apk dist/NewPipe.apk
           (cd dist && sha256sum NewPipe.apk > NewPipe.apk.sha256)
-          tag="downloadfirst-${GITHUB_SHA::12}"
+          tag="localmedia-${GITHUB_SHA::12}"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists: $tag"
             exit 0
           fi
           gh release create "$tag" dist/NewPipe.apk dist/NewPipe.apk.sha256 \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "NewPipe download first (${GITHUB_SHA::12})" \
-            --notes "Unofficial debug APK. Tap a video in the regular list to prefer a matching completed download. Otherwise NewPipe uses its usual stream. Build, unit tests, signature verification and Android 9 playback tests passed. Source commit: $GITHUB_SHA."
+            --title "NewPipe local audio and video (${GITHUB_SHA::12})" \
+            --notes "Unofficial NewPipe localmedia debug APK, signed on a standard hosted runner. Installs separately from official and earlier builds. Keep your old app and data. Grant Storage access on Android 9 and use Settings > Download to choose existing folders. See doc/localmedia.md for matching rules and tests. Commit $GITHUB_SHA."

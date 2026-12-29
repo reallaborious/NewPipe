@@ -173,6 +173,16 @@ public class MainActivity extends AppCompatActivity {
         toolbarLayoutBinding = mainBinding.toolbarLayout;
         setContentView(mainBinding.getRoot());
 
+        // Legacy shared Movies/NewPipe and Music/NewPipe may belong to another installation.
+        if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.P
+                && checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED
+                && !sharedPreferences.getBoolean("asked_download_read", false)) {
+            sharedPreferences.edit().putBoolean("asked_download_read", true).apply();
+            requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE},
+                    831);
+        }
+
         if (getSupportFragmentManager().getBackStackEntryCount() == 0) {
             initFragments();
         }

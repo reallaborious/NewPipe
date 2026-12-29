@@ -143,6 +143,13 @@ public class PlaylistFragment extends BaseListInfoFragment<StreamInfoItem, Playl
         infoListAdapter.setUseMiniVariant(true);
     }
 
+    @Override
+    protected void onStreamSelected(final StreamInfoItem item) {
+        onItemSelected(item);
+        NavigationHelper.openVideoDetailFragment(requireContext(), getFM(), item.getServiceId(),
+                item.getUrl(), item.getName(), getPlayQueueStartingAt(item), false);
+    }
+
     private PlayQueue getPlayQueueStartingAt(final StreamInfoItem infoItem) {
         return getPlayQueue(Math.max(infoListAdapter.getItemsList().indexOf(infoItem), 0));
     }

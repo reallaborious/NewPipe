@@ -321,10 +321,6 @@ public class RouterActivity extends AppCompatActivity {
 
             final String selectedChoice = choiceChecker.getSelectedChoiceKey();
 
-            final boolean isExtVideoEnabled = preferences.getBoolean(
-                    getString(R.string.use_external_video_player_key), false);
-            final boolean isExtAudioEnabled = preferences.getBoolean(
-                    getString(R.string.use_external_audio_player_key), false);
             final boolean isVideoPlayerSelected =
                     selectedChoice.equals(getString(R.string.video_player_key))
                             || selectedChoice.equals(getString(R.string.popup_player_key));
@@ -332,16 +328,6 @@ public class RouterActivity extends AppCompatActivity {
                     selectedChoice.equals(getString(R.string.background_player_key));
             final boolean isEnqueueSelected =
                     selectedChoice.equals(getString(R.string.enqueue_key));
-
-            if (currentLinkType != LinkType.STREAM
-                    && ((isExtAudioEnabled && isAudioPlayerSelected)
-                    || (isExtVideoEnabled && isVideoPlayerSelected))
-            ) {
-                Toast.makeText(this, R.string.external_player_unsupported_link_type,
-                        Toast.LENGTH_LONG).show();
-                handleChoice(getString(R.string.show_info_key));
-                return;
-            }
 
             final var capabilities = currentService.getServiceInfo().getMediaCapabilities();
 
@@ -562,18 +548,11 @@ public class RouterActivity extends AppCompatActivity {
         } else {
             // LinkType.NONE is never present because it's filtered out before
             // channels and playlist can be played as they contain a list of videos
-            final SharedPreferences preferences = PreferenceManager
-                    .getDefaultSharedPreferences(this);
-            final boolean isExtVideoEnabled = preferences.getBoolean(
-                    getString(R.string.use_external_video_player_key), false);
-            final boolean isExtAudioEnabled = preferences.getBoolean(
-                    getString(R.string.use_external_audio_player_key), false);
-
-            if (capabilities.contains(VIDEO) && !isExtVideoEnabled) {
+            if (capabilities.contains(VIDEO)) {
                 returnedItems.add(videoPlayer);
                 returnedItems.add(popupPlayer);
             }
-            if (capabilities.contains(AUDIO) && !isExtAudioEnabled) {
+            if (capabilities.contains(AUDIO)) {
                 returnedItems.add(backgroundPlayer);
             }
         }
@@ -673,13 +652,6 @@ public class RouterActivity extends AppCompatActivity {
 
         // ...Autoplay is enabled
         if (!PlayerHelper.isAutoplayAllowedByUser(getThemeWrapperContext())) {
-            return false;
-        }
-
-        final boolean isExtVideoEnabled = PreferenceManager.getDefaultSharedPreferences(this)
-                .getBoolean(getString(R.string.use_external_video_player_key), false);
-        // ...it's not done via an external player
-        if (isExtVideoEnabled) {
             return false;
         }
 
@@ -954,7 +926,8 @@ public class RouterActivity extends AppCompatActivity {
 
             switch (choice.linkType) {
                 case STREAM:
-                    single = ExtractorHelper.getStreamInfo(choice.serviceId, choice.url, false);
+                    single = org.schabi.newpipe.download.DownloadPlayback.stream(
+                            choice.serviceId, choice.url, null, false);
                     userAction = UserAction.REQUESTED_STREAM;
                     break;
                 case CHANNEL:
@@ -990,22 +963,8 @@ public class RouterActivity extends AppCompatActivity {
                 final String backgroundPlayerKey = getString(R.string.background_player_key);
                 final String popupPlayerKey = getString(R.string.popup_player_key);
 
-                final SharedPreferences preferences = PreferenceManager
-                        .getDefaultSharedPreferences(this);
-                final boolean isExtVideoEnabled = preferences.getBoolean(
-                        getString(R.string.use_external_video_player_key), false);
-                final boolean isExtAudioEnabled = preferences.getBoolean(
-                        getString(R.string.use_external_audio_player_key), false);
-
                 final PlayQueue playQueue;
                 if (info instanceof StreamInfo) {
-                    if (choice.playerChoice.equals(backgroundPlayerKey) && isExtAudioEnabled) {
-                        NavigationHelper.playOnExternalAudioPlayer(this, (StreamInfo) info);
-                        return;
-                    } else if (choice.playerChoice.equals(videoPlayerKey) && isExtVideoEnabled) {
-                        NavigationHelper.playOnExternalVideoPlayer(this, (StreamInfo) info);
-                        return;
-                    }
                     playQueue = new SinglePlayQueue((StreamInfo) info);
                 } else if (info instanceof ChannelInfo) {
                     final Optional<ListLinkHandler> playableTab = ((ChannelInfo) info).getTabs()

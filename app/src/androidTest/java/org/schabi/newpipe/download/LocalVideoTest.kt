@@ -11,7 +11,6 @@ import com.google.android.exoplayer2.ui.PlayerView
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.schabi.newpipe.MainActivity
@@ -24,7 +23,7 @@ import us.shandian.giga.get.sqlite.FinishedMissionStore
 
 class LocalVideoTest {
     @Test
-    fun normalListSelectionPrefersDownloadAndFallsBackWhenDeleted() {
+    fun normalListSelectionPrefersDownloadAndReportsDeletedFile() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val file = File(context.cacheDir, "downloaded.mp4")
@@ -65,7 +64,7 @@ class LocalVideoTest {
             }
             assertTrue(file.delete())
             cache.putInfo(0, url, remote, InfoCache.Type.STREAM)
-            assertSame(remote, DownloadPlayback.stream(0, url, "Online", false).blockingGet())
+            DownloadPlayback.stream(0, url, "Online", false).test().assertError(java.io.IOException::class.java)
         } finally {
             cache.removeInfo(0, url, InfoCache.Type.STREAM)
             store.writableDatabase.delete("finished_missions", "path IN (?,?,?)", arrayOf(location, "$location.missing", "$location.audio"))

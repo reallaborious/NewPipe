@@ -33,6 +33,7 @@ public class PlayQueueItem implements Serializable {
     @NonNull
     private final StreamType streamType;
 
+    private volatile boolean localRequired;
     private boolean isAutoQueued;
 
     private long recoveryPosition;
@@ -43,6 +44,7 @@ public class PlayQueueItem implements Serializable {
                 info.getThumbnails(), info.getUploaderName(),
                 info.getUploaderUrl(), info.getStreamType());
 
+        localRequired = DownloadPlayback.isLocal(info);
         if (info.getStartPosition() > 0) {
             setRecoveryPosition(info.getStartPosition() * 1000);
         }
@@ -137,9 +139,18 @@ public class PlayQueueItem implements Serializable {
         return error;
     }
 
+    public void requireLocal() {
+        localRequired = true;
+    }
+
     @NonNull
     public Single<StreamInfo> getStream() {
-        return DownloadPlayback.stream(serviceId, url, title, false)
+        return DownloadPlayback.stream(serviceId, url, title, false, localRequired)
+                .doOnSuccess(info -> {
+                    if (DownloadPlayback.isLocal(info)) {
+                        requireLocal();
+                    }
+                })
                 .subscribeOn(Schedulers.io())
                 .doOnError(throwable -> error = throwable);
     }
