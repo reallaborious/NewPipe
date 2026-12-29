@@ -32,11 +32,13 @@ object DownloadPlayback {
         val parts = uri.pathSegments
         val id = when (uri.host?.lowercase()) {
             "youtu.be" -> parts.firstOrNull()
+
             "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com" -> when (parts.firstOrNull()) {
                 "watch" -> uri.getQueryParameter("v")
                 "shorts", "live", "embed" -> parts.getOrNull(1)
                 else -> null
             }
+
             else -> null
         }
         return id?.takeIf { validId.matches(it) }
