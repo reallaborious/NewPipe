@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Only run on a disposable API 28 emulator. Tests change radio state and seed playlists.
 set -euo pipefail
-package=org.schabi.newpipe.plus
+package=org.schabi.newpipe.plus2
 adb shell getprop ro.build.version.sdk | grep -Fx 28
 adb shell pm list packages | grep -Fx "package:$package"
 adb shell cmd connectivity airplane-mode disable
@@ -37,7 +37,15 @@ python3 doc/fixture_server.py app/src/androidTest/assets/fixture.crt "$RUNNER_TE
 server=$!
 trap 'kill "$server" || true' EXIT
 failed=0
-for test in FullAppTest#originalNavigation FullAppTest#search FullAppTest#localAudioWithoutNetworkRequests FullAppTest#onlineAudio FullAppTest#onlineVideo FullAppTest#originalBackground PlaylistMediaTest#airplaneDuringPlayback PlaylistMediaTest#airplaneBeforeTap PlaylistMediaTest#downloadsRowPlaysAudioInternally PlaylistMediaTest#audioMissionAndCollision PlaylistMediaTest#playAudioOnlyOnOnlineItem LocalVideoTest; do
+for test in FullAppTest#originalNavigation FullAppTest#search FullAppTest#localAudioWithoutNetworkRequests FullAppTest#onlineAudio FullAppTest#onlineVideo FullAppTest#originalBackground \
+    FullAppTest#deletedDownloadOnline FullAppTest#unreadableDownloadOnline \
+    PlaylistMediaTest#downloadsRowPlaysAudioInternally PlaylistMediaTest#audioMissionAndCollision PlaylistMediaTest#playAudioOnlyOnOnlineItem LocalVideoTest \
+    PlaylistMediaTest#airplaneDuringPlayback PlaylistMediaTest#airplaneBeforeTap FullAppTest#deletedDownloadOffline FullAppTest#neverDownloadedOffline; do
+    if [[ "$test" == *Offline ]]; then
+        adb shell cmd connectivity airplane-mode enable
+        adb shell svc wifi disable
+        adb shell svc data disable
+    fi
     adb logcat -c
     echo "$test" | tee -a instrumentation.txt
     start=$(wc -l <requests.txt)
@@ -49,18 +57,19 @@ for test in FullAppTest#originalNavigation FullAppTest#search FullAppTest#localA
         failed=1
     fi
     case "$test" in
-        *localAudioWithoutNetworkRequests)
+        *localAudioWithoutNetworkRequests|*unreadableDownloadOnline|*Offline)
             if [[ -s latest-requests.txt ]]; then failed=1; else echo "No metadata or media requests" | tee -a instrumentation.txt; fi ;;
         *onlineAudio)
             grep -Fxq 'GET /api/v1/videos/audio-case' latest-requests.txt || failed=1
             grep -Fxq 'GET /audio.m4a' latest-requests.txt || failed=1
             if grep -Fq 'GET /video.mp4' latest-requests.txt; then failed=1; fi ;;
-        *onlineVideo)
+        *onlineVideo|*deletedDownloadOnline)
+            grep -Eq '^GET /api/v1/videos/(video|deleted)-case$' latest-requests.txt || failed=1
             grep -Fxq 'GET /video.mp4' latest-requests.txt || failed=1 ;;
     esac
 done
 mkdir -p evidence
-for shot in drawer settings audio-only local-audio; do
+for shot in drawer settings audio-only local-audio deleted-case unreadable-case offline-case absent-case; do
     adb pull "/sdcard/Android/data/$package/files/$shot.png" evidence/ || failed=1
 done
 exit "$failed"

@@ -8,4 +8,6 @@
     <string name="local_playing_video">Downloaded video</string>
     <string name="storage_read_denied">Allow Storage access to find existing downloads, or select your folders in Download settings.</string>
     <string name="no_separate_audio">This service has no separate audio stream. Background playback is still available.</string>
+    <string name="local_unreadable">Cannot read the download or folder. Check Storage permission and the SD card. Streaming stopped.</string>
+    <string name="local_offline">No local copy available. Connect to the internet to stream this item.</string>
 </resources>

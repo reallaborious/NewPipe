@@ -13,7 +13,6 @@ import androidx.preference.PreferenceManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
-import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -216,8 +215,11 @@ class PlaylistMediaTest {
             assertEquals(Uri.fromFile(audio).toString(), local.audioStreams.single().content)
             assertTrue(remote === DownloadPlayback.stream(0, second.url, second.title, false).blockingGet())
             assertTrue(audio.delete())
-            DownloadPlayback.stream(0, first.url, first.title, false).test().assertError(IOException::class.java)
+            val deleted = object : StreamInfo(0, first.url, first.url, StreamType.VIDEO_STREAM, "audio123456", first.title, 0) {}
+            cache.putInfo(0, first.url, deleted, InfoCache.Type.STREAM)
+            assertTrue(deleted === DownloadPlayback.stream(0, first.url, first.title, false).blockingGet())
         } finally {
+            cache.removeInfo(0, first.url, InfoCache.Type.STREAM)
             cache.removeInfo(0, second.url, InfoCache.Type.STREAM)
             store.writableDatabase.delete("finished_missions", "timestamp = 20", null)
             store.close()

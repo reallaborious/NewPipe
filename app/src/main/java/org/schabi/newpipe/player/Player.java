@@ -477,10 +477,11 @@ public final class Player implements PlaybackListener, Listener {
             return;
         }
 
-        // A download may have finished since this queue was first streamed.
-        if (newQueue.getItem() != null && newQueue.getItem().isLocalRequired()
-                && playQueue != null && playQueue.equalStreamsAndIndex(newQueue)
-                && !getCurrentStreamInfo().map(DownloadPlayback::isLocal).orElse(false)) {
+        // The file may have finished downloading or been deleted since the last tap.
+        if (newQueue.getItem() != null && playQueue != null
+                && playQueue.equalStreamsAndIndex(newQueue)
+                && newQueue.getItem().hasLocalSource()
+                != getCurrentStreamInfo().map(DownloadPlayback::isLocal).orElse(false)) {
             initPlayback(newQueue, playWhenReady);
             return;
         }

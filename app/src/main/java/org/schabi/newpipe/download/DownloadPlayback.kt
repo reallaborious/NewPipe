@@ -4,10 +4,9 @@ package org.schabi.newpipe.download
 import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.net.ConnectivityManager
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import android.widget.Toast
+import androidx.annotation.StringRes
 import com.google.android.exoplayer2.source.MediaSource
 import com.google.android.exoplayer2.source.ProgressiveMediaSource
 import com.google.android.exoplayer2.upstream.ContentDataSource
@@ -24,19 +23,19 @@ import org.schabi.newpipe.player.mediaitem.StreamInfoTag
 import org.schabi.newpipe.util.ExtractorHelper
 
 object DownloadPlayback {
+    class Unavailable(@StringRes val reason: Int, cause: Throwable? = null) : IOException(App.instance.getString(reason), cause)
+
     @JvmStatic
-    @JvmOverloads
-    fun stream(service: Int, url: String, title: String?, forceLoad: Boolean, required: Boolean = false): Single<StreamInfo> = Single.defer {
-        val local = try {
-            LocalDownloads(App.instance).find(service, url, title, required)
-        } catch (error: Exception) {
-            Handler(Looper.getMainLooper()).post {
-                val message = if (error is IOException) error.message else App.instance.getString(R.string.local_video_error)
-                Toast.makeText(App.instance, message, Toast.LENGTH_LONG).show()
-            }
-            return@defer Single.error<StreamInfo>(error)
+    fun stream(service: Int, url: String, title: String?, forceLoad: Boolean): Single<StreamInfo> = Single.defer {
+        val local = LocalDownloads(App.instance).find(service, url, title)
+        if (local != null) return@defer Single.just<StreamInfo>(local)
+
+        val network = App.instance.getSystemService(ConnectivityManager::class.java)
+        if (network?.activeNetwork == null) {
+            Single.error<StreamInfo>(Unavailable(R.string.local_offline))
+        } else {
+            ExtractorHelper.getStreamInfo(service, url, forceLoad)
         }
-        if (local == null) ExtractorHelper.getStreamInfo(service, url, forceLoad) else Single.just<StreamInfo>(local)
     }
 
     internal fun inspect(context: Context, service: Int, url: String, title: String, uri: Uri): LocalInfo {

@@ -18,7 +18,7 @@ class Media(BaseHTTPRequestHandler):
             mime = "audio/mp4" if audio else "video/mp4"
         else:
             meta = {"total": 0, "data": [], "chapters": [], "storyboards": []}
-            if path in ["/api/v1/videos/" + name for name in ("audio-case", "video-case", "background-case")]:
+            if path in ["/api/v1/videos/" + name for name in ("audio-case", "video-case", "background-case", "deleted-case", "unreadable-case", "offline-case", "absent-case")]:
                 meta = {
                     "name": "Test recording", "duration": 12, "nsfw": False, "isLive": False,
                     "views": 1, "likes": 0, "dislikes": 0, "privacy": {"id": 1},

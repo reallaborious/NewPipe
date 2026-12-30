@@ -10,6 +10,7 @@ import com.google.android.exoplayer2.upstream.Loader
 import java.net.UnknownHostException
 import kotlinx.parcelize.Parcelize
 import org.schabi.newpipe.R
+import org.schabi.newpipe.download.DownloadPlayback
 import org.schabi.newpipe.extractor.Info
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.ServiceList.YouTube
@@ -179,6 +180,8 @@ class ErrorInfo private constructor(
             serviceId: Int?
         ): ErrorMessage {
             return when {
+                throwable is DownloadPlayback.Unavailable -> ErrorMessage(throwable.reason)
+
                 // player exceptions
                 // some may be IOException, so do these checks before isNetworkRelated!
                 throwable is ExoPlaybackException -> {
@@ -317,7 +320,7 @@ class ErrorInfo private constructor(
                 // happens often when there is no internet connection; we don't use
                 // `throwable.isNetworkRelated` since any `IOException` would make that function
                 // return true, but not all `IOException`s are network related
-                is UnknownHostException -> false
+                is UnknownHostException, is DownloadPlayback.Unavailable -> false
 
                 // by default, this is an unexpected exception, which the user could report
                 else -> true

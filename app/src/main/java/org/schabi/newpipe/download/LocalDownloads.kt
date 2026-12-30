@@ -6,6 +6,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import androidx.preference.PreferenceManager
 import java.io.File
 import java.io.IOException
@@ -55,15 +59,68 @@ internal class LocalDownloads(private val context: Context) {
         return Uri.fromFile(File(Environment.getExternalStorageDirectory(), "$standard/NewPipe"))
     }
 
+    // File.exists()/isFile() collapse EACCES and ENOENT into the same false result.
+    // Only an actual absence on available storage allows the online path.
+    private fun present(file: File, checkedParent: Boolean = false): Boolean {
+        try {
+            Os.stat(file.path)
+            return true
+        } catch (error: ErrnoException) {
+            if (error.errno != OsConstants.ENOENT) throw error
+            if (checkedParent) return false
+            val state = Environment.getExternalStorageState(file)
+            if (state !in setOf(Environment.MEDIA_MOUNTED, Environment.MEDIA_MOUNTED_READ_ONLY, Environment.MEDIA_UNKNOWN) ||
+                (state == Environment.MEDIA_UNKNOWN && (file.path.startsWith("/storage/") || file.path.startsWith("/mnt/media_rw/")))
+            ) {
+                throw IOException("Storage unavailable", error)
+            }
+            return false
+        }
+    }
+
+    private fun present(uri: Uri): Boolean {
+        if (uri.scheme == "file") return present(File(requireNotNull(uri.path)))
+        // A null cursor, denied grant or provider failure does not prove deletion.
+        val resolver = context.contentResolver
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            verifyListing(it)
+            return it.moveToFirst()
+        }
+        // Android's ExternalStorageProvider can return null for a deleted document.
+        // Check its parent only for the platform provider's known direct-child IDs.
+        if (uri.authority == "com.android.externalstorage.documents" && DocumentsContract.isTreeUri(uri)) {
+            val root = DocumentsContract.getTreeDocumentId(uri)
+            val document = DocumentsContract.getDocumentId(uri)
+            if (document.substringBeforeLast('/') == root) {
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, root)
+                resolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use {
+                    verifyListing(it)
+                    while (it.moveToNext()) if (it.getString(0) == document) return true
+                    return false
+                }
+            }
+        }
+        throw IOException("Cannot query download")
+    }
+
+    private fun verifyListing(cursor: android.database.Cursor) {
+        val extras = cursor.extras
+        if (extras.getBoolean(DocumentsContract.EXTRA_LOADING) || extras.containsKey(DocumentsContract.EXTRA_ERROR)) {
+            throw IOException("Incomplete directory listing")
+        }
+    }
+
     private fun matches(folder: Uri, names: Set<String>): Map<String, Uri> {
         if (folder.scheme == "file") {
             val dir = File(requireNotNull(folder.path))
-            return names.map { File(dir, it) }.filter { it.isFile }.associate { it.name to Uri.fromFile(it) }
+            if (!present(dir)) return emptyMap()
+            return names.map { File(dir, it) }.filter { present(it, checkedParent = true) }.associate { it.name to Uri.fromFile(it) }
         }
         val docs = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
         val columns = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_DOCUMENT_ID)
         val files = mutableMapOf<String, Uri>()
         context.contentResolver.query(docs, columns, null, null, null)?.use { cursor ->
+            verifyListing(cursor)
             while (cursor.moveToNext()) {
                 val name = cursor.getString(0)
                 if (name in names) {
@@ -76,7 +133,7 @@ internal class LocalDownloads(private val context: Context) {
 
     private fun stem(title: String) = FilenameUtils.createFilename(context, title).trim()
 
-    fun find(service: Int, url: String, title: String?, required: Boolean): DownloadPlayback.LocalInfo? {
+    fun find(service: Int, url: String, title: String?): DownloadPlayback.LocalInfo? {
         val direct = localUri(url)
         val id = youtubeId(url)
         fun same(source: String) = source == url || (id != null && youtubeId(source) == id)
@@ -101,9 +158,14 @@ internal class LocalDownloads(private val context: Context) {
         val label = title?.takeIf { it.isNotBlank() && it != url }
             ?: streams.getStream(service.toLong(), url).blockingFirst().firstOrNull()?.title
         fun inspect(uri: Uri): DownloadPlayback.LocalInfo? = try {
-            DownloadPlayback.inspect(context, service, url, label ?: uri.lastPathSegment ?: url, uri)
+            if (uri.scheme == "file" && !present(uri)) {
+                null
+            } else {
+                DownloadPlayback.inspect(context, service, url, label ?: uri.lastPathSegment ?: url, uri)
+            }
         } catch (error: Exception) {
-            failure = error
+            // Try opening first. Some providers support reading but not querying.
+            if (error is SecurityException || runCatching { present(uri) }.getOrDefault(true)) failure = error
             null
         }
         for (uri in candidates) {
@@ -135,16 +197,16 @@ internal class LocalDownloads(private val context: Context) {
                     for (folder in found) {
                         val uri = folder[name] ?: continue
                         if (name.substringBeforeLast('.') !in identified && ambiguous) {
-                            throw IOException(context.getString(R.string.local_ambiguous))
+                            throw DownloadPlayback.Unavailable(R.string.local_ambiguous)
                         }
                         inspect(uri)?.let { return it }
                     }
                 }
             }
         }
-        if (required || failure != null || candidates.isNotEmpty()) {
-            throw IOException(context.getString(R.string.local_video_error), failure)
-        }
+        if (failure != null) throw DownloadPlayback.Unavailable(R.string.local_unreadable, failure)
+        // A literal device URI has no corresponding online service.
+        if (direct != null) throw DownloadPlayback.Unavailable(R.string.local_video_error)
         return null
     }
 }

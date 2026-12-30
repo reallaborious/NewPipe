@@ -874,10 +874,10 @@ public final class VideoDetailFragment
                 .subscribe(result -> {
                     isLoading.set(false);
                     final boolean localTap = DownloadPlayback.isLocal(result) && addToBackStack;
+                    if (playQueue != null && playQueue.getItem() != null) {
+                        playQueue.getItem().setLocalSource(DownloadPlayback.isLocal(result));
+                    }
                     if (localTap) {
-                        if (playQueue != null && playQueue.getItem() != null) {
-                            playQueue.getItem().requireLocal();
-                        }
                         autoPlayEnabled = true;
                     }
                     hideMainPlayerOnLoadingNewStream();

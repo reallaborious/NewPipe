@@ -4,10 +4,13 @@ package org.schabi.newpipe.download
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.provider.Settings
+import android.system.Os
 import android.view.View
 import android.widget.TextView
 import androidx.appcompat.view.menu.MenuBuilder
@@ -41,6 +44,7 @@ import org.schabi.newpipe.settings.SettingsActivity
 import org.schabi.newpipe.settings.tabs.Tab
 import org.schabi.newpipe.settings.tabs.TabsManager
 import org.schabi.newpipe.util.NavigationHelper
+import us.shandian.giga.get.sqlite.FinishedMissionStore
 
 /** Use Android's input dispatcher, so covered or off-screen targets cannot pass. */
 internal fun tapVisible(description: String, target: () -> View?) {
@@ -155,6 +159,18 @@ class FullAppTest {
     fun localAudioWithoutNetworkRequests() = network("local-case", 0)
 
     @Test
+    fun deletedDownloadOnline() = network("deleted-case", R.id.detail_thumbnail_root_layout)
+
+    @Test
+    fun unreadableDownloadOnline() = network("unreadable-case", 0)
+
+    @Test
+    fun deletedDownloadOffline() = network("offline-case", 0)
+
+    @Test
+    fun neverDownloadedOffline() = network("absent-case", 0)
+
+    @Test
     fun onlineAudio() = network("audio-case", R.id.detail_play_audio_only)
 
     @Test
@@ -192,6 +208,32 @@ class FullAppTest {
         } else {
             null
         }
+        val offline = id == "offline-case" || id == "absent-case"
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)!!
+        await("Unexpected network state for $id") {
+            val airplane = Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
+            airplane == offline && (connectivity.activeNetwork == null) == offline
+        }
+        val recorded = if (id in setOf("deleted-case", "unreadable-case", "offline-case")) {
+            val file = File(context.cacheDir, "$id.mp4")
+            check(file.createNewFile())
+            instrumentation.context.assets.open("offline.mp4").use { input -> file.outputStream().use { input.copyTo(it) } }
+            FinishedMissionStore(context).use { missions ->
+                missions.writableDatabase.execSQL(
+                    "INSERT INTO finished_missions(path,url,bytes_downloaded,timestamp,kind) VALUES (?,?,?,?,?)",
+                    arrayOf<Any>(Uri.fromFile(file).toString(), url, file.length(), 77L, "v")
+                )
+            }
+            if (id == "unreadable-case") {
+                Os.chmod(file.path, 0)
+                check(file.isFile && !file.canRead())
+            } else {
+                check(file.delete() && !file.exists())
+            }
+            file
+        } else {
+            null
+        }
         val managerDb = LocalPlaylistManager(NewPipeDatabase.getInstance(context))
         val row = StreamEntity(
             serviceId = ServiceList.PeerTube.serviceId,
@@ -219,6 +261,17 @@ class FullAppTest {
                     NavigationHelper.openLocalPlaylistFragment(it.supportFragmentManager, uid, id)
                 }
                 tapPlaylistRow(activity, title)
+                if (offline || id == "unreadable-case") {
+                    val message = context.getString(if (offline) R.string.local_offline else R.string.local_unreadable)
+                    await("Expected visible error: $message") {
+                        val views = ArrayList<View>()
+                        activity.window.decorView.findViewsWithText(views, message, View.FIND_VIEWS_WITH_TEXT)
+                        views.any { it.isShown && it.getGlobalVisibleRect(Rect()) }
+                    }
+                    assertTrue(!holder.isPlaying)
+                    capture(id)
+                    return@use
+                }
                 if (local != null) {
                     await("A matching audio file must play directly from the online playlist row") {
                         val engine = holder.player.orElse(null)?.exoPlayer ?: return@await false
@@ -246,16 +299,23 @@ class FullAppTest {
                     if (!engine.isPlaying || engine.currentPosition < 250) return@await false
                     val info = player.currentStreamInfo.orElse(null) ?: return@await false
                     assertTrue(info.errors.joinToString(), info.errors.isEmpty())
-                    if (id == "video-case") {
+                    if (control == R.id.detail_thumbnail_root_layout) {
                         player.videoPlayerSelected() && (engine.videoDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
                     } else {
                         player.audioPlayerSelected() && engine.videoFormat == null &&
                             (engine.audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
                     }
                 }
+                if (id == "deleted-case") capture(id)
                 scenario.onActivity { holder.stopService() }
             }
         } finally {
+            if (recorded != null) {
+                FinishedMissionStore(context).use { missions ->
+                    missions.writableDatabase.delete("finished_missions", "url = ? AND timestamp = 77", arrayOf(url))
+                }
+                recorded.delete()
+            }
             local?.delete()
             NewPipe.init(downloader)
             HttpsURLConnection.setDefaultSSLSocketFactory(previous)

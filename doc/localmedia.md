@@ -1,8 +1,8 @@
-# NewPipe Plus on Android 9
+# NewPipe Plus 2 on Android 9
 
 This unofficial build uses TeamNewPipe's v0.29.3 release source (8e15d04e), the regular NewPipe application, and package
-`org.schabi.newpipe.plus`. A GitHub-hosted debug key is ephemeral.
-Keep your existing installation. This build cannot update a differently signed APK
+`org.schabi.newpipe.plus2`. A GitHub-hosted debug key is ephemeral.
+Keep your existing installations. Plus 2 installs alongside NewPipe and the earlier Plus build. This build cannot update a differently signed APK
 or read its private database. You can use an existing NewPipe export with a fresh
 installation. Importing a backup can overwrite the receiving app's data. Shared
 media files stay where they are. No linking or playlist conversion is required.
@@ -17,8 +17,12 @@ media files stay where they are. No linking or playlist conversion is required.
    enable airplane mode, seek forward and wait for the next downloaded row.
 3. Tap a finished audio or video in Downloads. Playback stays in NewPipe.
    For a video with separate online audio, tap **Play audio only** above the original Background button, or long-press a video and choose it from the menu. This uses the background player. It requests an audio stream only.
-4. Move a recorded download away temporarily. Expect a missing-file message.
-   Restore it and retry. Check Storage access and SD card mounting if it persists.
+4. With a connection, move a recorded download out of the download directories
+   temporarily. Tap its saved web playlist row. Normal online playback should be
+   available, just like a never-downloaded item. This may use mobile data.
+   In airplane mode with Wi-Fi off, both rows should show the offline message.
+   Restore the file and retry. If the file or folder is inaccessible, check
+   Storage access and SD card mounting. No automatic streaming occurs on that error.
 
 ## Matching
 
@@ -34,8 +38,10 @@ another recorded URL are excluded. A title shared by different saved streams
 is ambiguous without an ID or download record. A bare title alone cannot prove
 identity against streams unknown to this installation.
 
-Known missing or unreadable downloads fail locally. Ordinary web entries with
-no matching file or download record use online playback. A URL without a known
+A stale download record does not block streaming after confirmed deletion.
+Only web entries can stream. An inaccessible file, folder, or unavailable provider
+blocks streaming until it can be checked. Direct device URIs always stay local.
+With no active network, a missing copy produces an offline message before extraction. A URL without a known
 title requires an ID filename or a download record. Browsing a remote playlist
 may itself require a connection. Background artwork and unrelated online screens
 can still use network access.
