@@ -170,6 +170,16 @@ public final class NavigationHelper {
         ContextCompat.startForegroundService(context, intent);
     }
 
+    /** Explicit audio playback never falls back to downloading a combined video stream. */
+    public static void playAudioOnly(final Context context, final PlayQueue queue) {
+        final Intent intent = getPlayerIntent(context, PlayerService.class, queue,
+                PlayerIntentType.AllOthers)
+                .putExtra(Player.PLAYER_TYPE, PlayerType.AUDIO)
+                .putExtra(Player.STRICT_AUDIO, true)
+                .putExtra(Player.RESUME_PLAYBACK, true);
+        ContextCompat.startForegroundService(context, intent);
+    }
+
     /* ENQUEUE */
     public static void enqueueOnPlayer(final Context context,
                                        final PlayQueue queue,

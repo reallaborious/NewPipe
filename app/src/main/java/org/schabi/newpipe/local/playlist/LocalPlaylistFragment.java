@@ -196,7 +196,8 @@ public class LocalPlaylistFragment extends BaseLocalListFragment<List<PlaylistSt
                 if (selectedItem instanceof PlaylistStreamEntry entry) {
                     final StreamEntity item = entry.getStreamEntity();
                     NavigationHelper.openVideoDetailFragment(requireContext(), getFM(),
-                            item.getServiceId(), item.getUrl(), item.getTitle(), null, false);
+                            item.getServiceId(), item.getUrl(), item.getTitle(),
+                            getPlayQueueStartingAt(entry), false);
                 }
             }
 
@@ -714,6 +715,9 @@ public class LocalPlaylistFragment extends BaseLocalListFragment<List<PlaylistSt
             // set custom actions
             // all entries modified below have already been added within the builder
             dialogBuilder
+                    .setAction(StreamDialogDefaultEntry.PLAY_AUDIO_ONLY,
+                            (f, i) -> NavigationHelper.playAudioOnly(
+                                    context, getPlayQueueStartingAt(item)))
                     .setAction(
                             StreamDialogDefaultEntry.START_HERE_ON_BACKGROUND,
                             (f, i) -> NavigationHelper.playOnBackgroundPlayer(

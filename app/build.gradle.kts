@@ -84,6 +84,19 @@ configure<ApplicationExtension> {
             )
         }
 
+        // Build the normal release application without the debug-only app, tools or menus.
+        // Keep symbols for instrumentation against the exact binary that gets distributed.
+        register("plus") {
+            initWith(getByName("release"))
+            isShrinkResources = false
+            isMinifyEnabled = false
+            isDebuggable = false
+            applicationIdSuffix = ".plus"
+            resValue("string", "app_name", "NewPipe Plus")
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
+
         register("continuous") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
@@ -98,6 +111,10 @@ configure<ApplicationExtension> {
                 resValue("string", "app_name", "NewPipe $workingBranch")
             }
         }
+    }
+
+    if (System.getProperties().containsKey("testPlus")) {
+        testBuildType = "plus"
     }
 
     lint {

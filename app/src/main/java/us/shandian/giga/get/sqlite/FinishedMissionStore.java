@@ -164,7 +164,8 @@ public class FinishedMissionStore extends SQLiteOpenHelper {
         mission.kind = kind.charAt(0);
 
         try {
-            mission.storage = new StoredFileHelper(context,null, Uri.parse(path), "");
+            mission.storage = new StoredFileHelper(context, null, path.startsWith("/")
+                    ? Uri.fromFile(new File(path)) : Uri.parse(path), "");
         } catch (Exception e) {
             Log.e("FinishedMissionStore", "failed to load the storage path of: " + path, e);
             mission.storage = new StoredFileHelper(null, path, "", "");
@@ -177,6 +178,13 @@ public class FinishedMissionStore extends SQLiteOpenHelper {
     //////////////////////////////////
     // Data source methods
     ///////////////////////////////////
+
+    /** Newest completed media files first. The caller owns the cursor. */
+    public Cursor completedMedia() {
+        return getReadableDatabase().query(FINISHED_TABLE_NAME,
+                new String[]{KEY_SOURCE, KEY_PATH}, KEY_KIND + " != ?", new String[]{"s"},
+                null, null, KEY_TIMESTAMP + " DESC, rowid DESC");
+    }
 
     public ArrayList<FinishedMission> loadFinishedMissions() {
         SQLiteDatabase database = getReadableDatabase();

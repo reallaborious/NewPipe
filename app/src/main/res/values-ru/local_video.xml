@@ -1,0 +1,8 @@
+<resources>
+    <string name="open_local_video">Открыть видео с устройства</string>
+    <string name="play_local_video">Воспроизвести в NewPipe</string>
+    <string name="local_video_error">Не удалось воспроизвести видео.</string>
+    <string name="play_audio_only">Только аудио</string>
+    <string name="local_playing_audio">Скачанное аудио</string>
+    <string name="local_playing_video">Скачанное видео</string>
+</resources>

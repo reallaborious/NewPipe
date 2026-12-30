@@ -1,5 +1,7 @@
 package org.schabi.newpipe.player.playback;
 
+import static com.google.android.exoplayer2.Player.REPEAT_MODE_ALL;
+
 import android.os.Handler;
 import android.util.Log;
 
@@ -48,12 +50,9 @@ public class MediaSourceManager {
     private final String TAG = "MediaSourceManager@" + hashCode();
 
     /**
-     * Determines how many streams before and after the current stream should be loaded.
+     * Determines how many streams after the current stream should be loaded.
      * The default value (1) ensures seamless playback under typical network settings.
-     * <p>
-     * The streams after the current will be loaded into the playlist timeline while the
-     * streams before will only be cached for future usage.
-     * </p>
+     * Backward jumps issue SELECT and load immediately on demand.
      *
      * @see #onMediaSourceReceived(PlayQueueItem, ManagedMediaSource)
      */
@@ -382,7 +381,8 @@ public class MediaSourceManager {
         if (DEBUG) {
             Log.d(TAG, "MediaSource - loadImmediate() called");
         }
-        final ItemsToLoad itemsToLoad = getItemsToLoad(playQueue);
+        final ItemsToLoad itemsToLoad = getItemsToLoad(playQueue,
+                playbackListener.getRepeatMode() == REPEAT_MODE_ALL);
         if (itemsToLoad == null) {
             return;
         }
@@ -565,7 +565,8 @@ public class MediaSourceManager {
     //////////////////////////////////////////////////////////////////////////*/
 
     @Nullable
-    private static ItemsToLoad getItemsToLoad(@NonNull final PlayQueue playQueue) {
+    private static ItemsToLoad getItemsToLoad(@NonNull final PlayQueue playQueue,
+                                              final boolean wrap) {
         // The current item has higher priority
         final int currentIndex = playQueue.getIndex();
         final PlayQueueItem currentItem = playQueue.getItem(currentIndex);
@@ -573,18 +574,15 @@ public class MediaSourceManager {
             return null;
         }
 
-        // The rest are just for seamless playback
-        // Although timeline is not updated prior to the current index, these sources are still
-        // loaded into the cache for faster retrieval at a potentially later time.
-        final int leftBound = Math.max(0, currentIndex - MediaSourceManager.WINDOW_SIZE);
+        // Earlier rows must not trigger file errors or network requests on a middle tap.
         final int rightLimit = currentIndex + MediaSourceManager.WINDOW_SIZE + 1;
         final int rightBound = Math.min(playQueue.size(), rightLimit);
         final Set<PlayQueueItem> neighbors = new ArraySet<>(
-                playQueue.getStreams().subList(leftBound, rightBound));
+                playQueue.getStreams().subList(currentIndex + 1, rightBound));
 
-        // Do a round robin
+        // Only prefetch the beginning if the queue will actually wrap.
         final int excess = rightLimit - playQueue.size();
-        if (excess >= 0) {
+        if (wrap && excess > 0) {
             neighbors.addAll(playQueue.getStreams()
                     .subList(0, Math.min(playQueue.size(), excess)));
         }

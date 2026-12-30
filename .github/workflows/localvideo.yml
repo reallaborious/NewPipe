@@ -1,0 +1,87 @@
+name: NewPipe Plus
+on:
+  push:
+    branches: [fullpipe]
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    if: github.repository == 'reallaborious/NewPipe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Prepare an ephemeral certificate for the test server only
+        run: |
+          openssl req -newkey rsa:2048 -nodes -x509 -days 2 -subj "/CN=127.0.0.1" \
+            -addext "subjectAltName=IP:127.0.0.1" -keyout "$RUNNER_TEMP/fixture.key" \
+            -out app/src/androidTest/assets/fixture.crt
+      - name: Build, sign and test the full app
+        run: ./gradlew :app:assemblePlus :app:assemblePlusAndroidTest :app:testPlusUnitTest :app:runCheckstyle :app:runKtlint -DtestPlus -DskipFormatKtlint
+      - name: Verify the NewPipe Plus APK
+        run: |
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs app/build/outputs/apk/plus/app-plus.apk
+          sha256sum app/build/outputs/apk/plus/app-plus.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: NewPipe
+          retention-days: 3
+          path: app/build/outputs/apk/plus/*.apk
+          if-no-files-found: error
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          arch: x86
+          disable-animations: true
+          script: |
+            adb install -g app/build/outputs/apk/plus/*.apk
+            adb install -t app/build/outputs/apk/androidTest/plus/*.apk
+            bash doc/test-localmedia.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          retention-days: 3
+          name: LocalVideoTests
+          path: |
+            instrumentation.txt
+            evidence/*.png
+
+  publish:
+    if: github.repository == 'reallaborious/NewPipe' && github.ref == 'refs/heads/fullpipe'
+    needs: debug
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the tested APK as a GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name NewPipe --dir dist
+          mv dist/app-plus.apk dist/NewPipe.apk
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name LocalVideoTests --dir checks
+          (cd dist && sha256sum NewPipe.apk > NewPipe.apk.sha256)
+          tag="fullpipe-${GITHUB_SHA::12}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists: $tag"
+            exit 0
+          fi
+          gh release create "$tag" dist/NewPipe.apk dist/NewPipe.apk.sha256 checks/instrumentation.txt checks/evidence/*.png \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "NewPipe Plus (${GITHUB_SHA::12})" \
+            --notes "Unofficial NewPipe Plus based on TeamNewPipe v0.29.3. Installs alongside NewPipe. Use the Play audio only row above Background or long-press a playlist item. Grant Storage permission on Android 9. Built and signed on a standard GitHub-hosted runner. See doc/localmedia.md at commit $GITHUB_SHA."

@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package org.schabi.newpipe.download
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import android.view.View
+import android.widget.TextView
+import androidx.drawerlayout.widget.DrawerLayout
+import androidx.preference.PreferenceManager
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.android.material.navigation.NavigationView
+import java.io.File
+import java.security.KeyStore
+import java.security.cert.CertificateFactory
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.schabi.newpipe.DownloaderImpl
+import org.schabi.newpipe.MainActivity
+import org.schabi.newpipe.NewPipeDatabase
+import org.schabi.newpipe.R
+import org.schabi.newpipe.database.stream.model.StreamEntity
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.stream.StreamType
+import org.schabi.newpipe.local.playlist.LocalPlaylistManager
+import org.schabi.newpipe.player.helper.PlayerHolder
+import org.schabi.newpipe.settings.SettingsActivity
+import org.schabi.newpipe.settings.tabs.Tab
+import org.schabi.newpipe.settings.tabs.TabsManager
+import org.schabi.newpipe.util.NavigationHelper
+
+class FullAppTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val holder = PlayerHolder.getInstance()
+
+    private fun await(message: String, test: () -> Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + 20000
+        while (SystemClock.elapsedRealtime() < deadline) {
+            var done = false
+            instrumentation.runOnMainSync { done = test() }
+            if (done) return
+            SystemClock.sleep(100)
+        }
+        throw AssertionError(message)
+    }
+
+    private fun capture(name: String) {
+        instrumentation.waitForIdleSync()
+        SystemClock.sleep(350)
+        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: error("Could not capture UI")
+        File(context.getExternalFilesDir(null), "$name.png").outputStream().use {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        bitmap.recycle()
+    }
+
+    @Test
+    fun originalNavigation() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            lateinit var nav: NavigationView
+            scenario.onActivity {
+                activity = it
+                nav = it.findViewById(R.id.drawer_layout)
+                (nav.parent as DrawerLayout).openDrawer(nav, false)
+            }
+            val menu = nav.menu
+            fun select(id: Int) {
+                scenario.onActivity {
+                    val item = (0 until menu.size()).map { menu.getItem(it) }.first { it.title == context.getString(id) }
+                    menu.performIdentifierAction(item.itemId, 0)
+                }
+            }
+            capture("drawer")
+            select(R.string.tab_subscriptions)
+            await("Subscriptions") { activity.supportFragmentManager.findFragmentById(R.id.fragment_holder)?.javaClass?.simpleName == "SubscriptionFragment" }
+            select(R.string.tab_bookmarks)
+            await("Bookmarks") { activity.supportFragmentManager.findFragmentById(R.id.fragment_holder)?.javaClass?.simpleName == "BookmarkFragment" }
+            val monitor = instrumentation.addMonitor(SettingsActivity::class.java.name, null, false)
+            try {
+                select(R.string.settings)
+                val settings = instrumentation.waitForMonitorWithTimeout(monitor, 10000) ?: error("Settings")
+                capture("settings")
+                instrumentation.runOnMainSync { settings.finish() }
+            } finally {
+                instrumentation.removeMonitor(monitor)
+            }
+        }
+    }
+
+    @Test
+    fun search() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            await("Search icon") { activity.findViewById<View>(R.id.action_search)?.performClick() == true }
+            await("Search field") { activity.findViewById<View>(R.id.toolbar_search_edit_text)?.isShown == true }
+        }
+    }
+
+    @Test
+    fun onlineAudio() = network("audio-case", R.id.detail_play_audio_only)
+
+    @Test
+    fun onlineVideo() = network("video-case", R.id.detail_thumbnail_root_layout)
+
+    @Test
+    fun originalBackground() = network("background-case", R.id.detail_controls_background)
+
+    private fun network(id: String, control: Int) {
+        // Only this instrumentation process trusts the ephemeral fixture certificate.
+        val cert = instrumentation.context.assets.open("fixture.crt").use {
+            CertificateFactory.getInstance("X.509").generateCertificate(it)
+        }
+        val store = KeyStore.getInstance(KeyStore.getDefaultType())
+        store.load(null, null)
+        store.setCertificateEntry("fixture", cert)
+        val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        trust.init(store)
+        val manager = trust.trustManagers.filterIsInstance<X509TrustManager>().single()
+        val ssl = SSLContext.getInstance("TLS")
+        ssl.init(null, trust.trustManagers, null)
+        val previous = HttpsURLConnection.getDefaultSSLSocketFactory()
+        val downloader = NewPipe.getDownloader()
+        val url = "https://127.0.0.1:18443/videos/watch/$id"
+        val title = "Test recording"
+        val managerDb = LocalPlaylistManager(NewPipeDatabase.getInstance(context))
+        val row = StreamEntity(
+            serviceId = ServiceList.PeerTube.serviceId,
+            url = url,
+            title = title,
+            streamType = StreamType.VIDEO_STREAM,
+            duration = 12,
+            uploader = "Test channel"
+        )
+        managerDb.createPlaylist(id, listOf(row)).blockingGet()
+        val uid = managerDb.getPlaylists().blockingFirst().single { it.orderingName == id }.uid
+        val tabs = TabsManager.getManager(context)
+        val original = tabs.tabs
+        tabs.saveTabs(listOf(Tab.BookmarksTab()))
+        PreferenceManager.getDefaultSharedPreferences(context).edit()
+            .putString(context.getString(R.string.autoplay_key), context.getString(R.string.autoplay_never_key))
+            .putBoolean(context.getString(R.string.show_comments_key), false).apply()
+        try {
+            HttpsURLConnection.setDefaultSSLSocketFactory(ssl.socketFactory)
+            NewPipe.init(DownloaderImpl.init(OkHttpClient.Builder().sslSocketFactory(ssl.socketFactory, manager)))
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                lateinit var activity: MainActivity
+                scenario.onActivity {
+                    activity = it
+                    NavigationHelper.openLocalPlaylistFragment(it.supportFragmentManager, uid, id)
+                }
+                await("Tap online playlist row") {
+                    val views = ArrayList<View>()
+                    activity.window.decorView.findViewsWithText(views, title, View.FIND_VIEWS_WITH_TEXT)
+                    var v: View? = views.filterIsInstance<TextView>().firstOrNull { it.isShown && it.text.toString() == title }
+                    while (v != null && !v.isClickable) v = v.parent as? View
+                    v?.performClick() == true
+                }
+                await("Waiting for PeerTube extraction") {
+                    activity.findViewById<View>(R.id.detail_play_audio_only)?.isShown == true
+                }
+                if (id == "audio-case") capture("audio-only")
+                scenario.onActivity {
+                    assertEquals("Play audio only", it.findViewById<TextView>(R.id.detail_play_audio_only).text.toString())
+                    assertTrue(it.findViewById<View>(R.id.detail_controls_background).isShown)
+                    assertTrue(it.findViewById<View>(R.id.detail_controls_download).isShown)
+                    assertTrue(it.findViewById<View>(R.id.detail_controls_popup).isShown)
+                    assertTrue(it.findViewById<View>(control).performClick())
+                }
+                await("Decode $id from the HTTPS fixture") {
+                    val player = holder.player.orElse(null) ?: return@await false
+                    val engine = player.exoPlayer ?: return@await false
+                    if (!engine.isPlaying || engine.currentPosition < 250) return@await false
+                    if (id == "video-case") {
+                        player.videoPlayerSelected() && (engine.videoDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
+                    } else {
+                        player.audioPlayerSelected() && engine.videoFormat == null &&
+                            (engine.audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
+                    }
+                }
+                scenario.onActivity { holder.stopService() }
+            }
+        } finally {
+            NewPipe.init(downloader)
+            HttpsURLConnection.setDefaultSSLSocketFactory(previous)
+            tabs.saveTabs(original)
+        }
+    }
+}

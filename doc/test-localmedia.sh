@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Only run on a disposable API 28 emulator. Tests change radio state and seed playlists.
+set -euo pipefail
+package=org.schabi.newpipe.plus
+adb shell getprop ro.build.version.sdk | grep -Fx 28
+adb shell pm list packages | grep -Fx "package:$package"
+adb shell cmd connectivity airplane-mode disable
+adb shell svc data enable
+adb shell svc wifi enable
+adb reverse tcp:18443 tcp:18443
+python3 doc/fixture_server.py app/src/androidTest/assets/fixture.crt "$RUNNER_TEMP/fixture.key" >requests.txt 2>&1 &
+server=$!
+trap 'kill "$server" || true' EXIT
+failed=0
+for test in FullAppTest#originalNavigation FullAppTest#search FullAppTest#onlineAudio FullAppTest#onlineVideo FullAppTest#originalBackground PlaylistMediaTest#airplaneDuringPlayback PlaylistMediaTest#airplaneBeforeTap PlaylistMediaTest#downloadsRowPlaysAudioInternally PlaylistMediaTest#audioMissionAndCollision PlaylistMediaTest#playAudioOnlyOnOnlineItem LocalVideoTest; do
+    adb logcat -c
+    echo "$test" | tee -a instrumentation.txt
+    start=$(wc -l <requests.txt)
+    adb shell am instrument -w -e class "org.schabi.newpipe.download.$test" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee last-test.txt
+    tail -n "+$((start+1))" requests.txt | grep '^GET ' | tee latest-requests.txt || true
+    cat last-test.txt latest-requests.txt >> instrumentation.txt
+    if ! grep -Eq 'OK \([12] tests?\)' last-test.txt; then
+        adb logcat -d -s AndroidRuntime:E DownloadPlayback:D Player:D VideoDetailFragment:D MediaSourceManager:D ExoPlayerImplInternal:E TestRunner:E ErrorUtil:E NewPipe:E | tail -100
+        failed=1
+    fi
+    case "$test" in
+        *onlineAudio)
+            grep -Fxq 'GET /api/v1/videos/audio-case' latest-requests.txt || failed=1
+            grep -Fxq 'GET /audio.m4a' latest-requests.txt || failed=1
+            if grep -Fq 'GET /video.mp4' latest-requests.txt; then failed=1; fi ;;
+        *onlineVideo)
+            grep -Fxq 'GET /video.mp4' latest-requests.txt || failed=1 ;;
+    esac
+done
+mkdir -p evidence
+for shot in drawer settings audio-only; do
+    adb pull "/sdcard/Android/data/$package/files/$shot.png" evidence/ || failed=1
+done
+exit "$failed"

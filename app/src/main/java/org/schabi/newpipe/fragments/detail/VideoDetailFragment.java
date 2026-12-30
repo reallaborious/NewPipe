@@ -68,6 +68,7 @@ import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.stream.model.StreamEntity;
 import org.schabi.newpipe.databinding.FragmentVideoDetailBinding;
 import org.schabi.newpipe.download.DownloadDialog;
+import org.schabi.newpipe.download.DownloadPlayback;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
 import org.schabi.newpipe.error.ReCaptchaActivity;
@@ -484,6 +485,20 @@ public final class VideoDetailFragment
             openVideoPlayerAutoFullscreen();
         });
 
+        binding.detailPlayAudioOnly.setOnClickListener(makeOnClickListener(info -> {
+            if (info.getAudioStreams().isEmpty() && !DownloadPlayback.isLocal(info)) {
+                Toast.makeText(activity, R.string.no_separate_audio, Toast.LENGTH_LONG).show();
+                return;
+            }
+            toggleFullscreenIfInFullscreenMode();
+            if (isPlayerAvailable()) {
+                player.setRecovery();
+            } else {
+                playerHolder.startService(false, this);
+            }
+            replaceQueueIfUserConfirms(() -> NavigationHelper.playAudioOnly(
+                    activity, setupPlayQueueForIntent(false)));
+        }));
         binding.detailControlsBackground.setOnClickListener(v -> openBackgroundPlayer(false));
         binding.detailControlsPopup.setOnClickListener(v -> openPopupPlayer(false));
         binding.detailControlsPlaylistAppend.setOnClickListener(makeOnClickListener(info -> {
@@ -814,7 +829,6 @@ public final class VideoDetailFragment
         }
 
         showLoading();
-        initTabs();
 
         if (scrollToTop) {
             scrollToTop();
@@ -833,7 +847,6 @@ public final class VideoDetailFragment
     public void startLoading(final boolean forceLoad) {
         super.startLoading(forceLoad);
 
-        initTabs();
         currentInfo = null;
         if (currentWorker != null) {
             currentWorker.dispose();
@@ -845,7 +858,6 @@ public final class VideoDetailFragment
     private void startLoading(final boolean forceLoad, final boolean addToBackStack) {
         super.startLoading(forceLoad);
 
-        initTabs();
         currentInfo = null;
         if (currentWorker != null) {
             currentWorker.dispose();
@@ -856,11 +868,18 @@ public final class VideoDetailFragment
 
     private void runWorker(final boolean forceLoad, final boolean addToBackStack) {
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
-        currentWorker = ExtractorHelper.getStreamInfo(serviceId, url, forceLoad)
+        currentWorker = DownloadPlayback.stream(serviceId, url, title, forceLoad)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(result -> {
                     isLoading.set(false);
+                    final boolean localTap = DownloadPlayback.isLocal(result) && addToBackStack;
+                    if (localTap) {
+                        if (playQueue != null && playQueue.getItem() != null) {
+                            playQueue.getItem().requireLocal();
+                        }
+                        autoPlayEnabled = true;
+                    }
                     hideMainPlayerOnLoadingNewStream();
                     if (result.getAgeLimit() != NO_AGE_LIMIT && !prefs.getBoolean(
                             getString(R.string.show_age_restricted_content), false)) {
@@ -878,7 +897,7 @@ public final class VideoDetailFragment
                             }
                         }
 
-                        if (isAutoplayEnabled() || forceFullscreen) {
+                        if (localTap || isAutoplayEnabled() || forceFullscreen) {
                             openVideoPlayerAutoFullscreen();
                         }
                     }
@@ -898,7 +917,7 @@ public final class VideoDetailFragment
         tabIcons.clear();
         tabContentDescriptions.clear();
 
-        if (shouldShowComments()) {
+        if (!DownloadPlayback.isLocal(currentInfo) && shouldShowComments()) {
             pageAdapter.addFragment(
                     CommentsFragment.getInstance(serviceId, url, title), COMMENTS_TAB_TAG);
             tabIcons.add(R.drawable.ic_comment);
@@ -1072,7 +1091,7 @@ public final class VideoDetailFragment
             player.setRecovery();
         }
 
-        if (useExternalAudioPlayer) {
+        if (useExternalAudioPlayer && !DownloadPlayback.isLocal(currentInfo)) {
             showExternalAudioPlaybackDialog();
         } else {
             openNormalBackgroundPlayer(append);
@@ -1126,7 +1145,8 @@ public final class VideoDetailFragment
             onScreenRotationButtonClicked();
         }
 
-        if (PreferenceManager.getDefaultSharedPreferences(activity)
+        if (!DownloadPlayback.isLocal(currentInfo)
+                && PreferenceManager.getDefaultSharedPreferences(activity)
                 .getBoolean(this.getString(R.string.use_external_video_player_key), false)) {
             showExternalVideoPlaybackDialog();
         } else {
@@ -1491,6 +1511,7 @@ public final class VideoDetailFragment
     public void showLoading() {
 
         super.showLoading();
+        binding.detailPlayAudioOnly.setVisibility(View.GONE);
 
         //if data is already cached, transition from VISIBLE -> INVISIBLE -> VISIBLE is not required
         if (!ExtractorHelper.isCached(serviceId, url, InfoCache.Type.STREAM)) {
@@ -1533,6 +1554,7 @@ public final class VideoDetailFragment
 
         currentInfo = info;
         setInitialData(info.getServiceId(), info.getOriginalUrl(), info.getName(), playQueue);
+        initTabs();
 
         updateTabs(info);
 
@@ -1640,6 +1662,7 @@ public final class VideoDetailFragment
 
         binding.detailControlsDownload.setVisibility(
                 StreamTypeUtil.isLiveStream(info.getStreamType()) ? View.GONE : View.VISIBLE);
+        binding.detailPlayAudioOnly.setVisibility(View.VISIBLE);
         binding.detailControlsBackground.setVisibility(
                 info.getAudioStreams().isEmpty() && info.getVideoStreams().isEmpty()
                         ? View.GONE : View.VISIBLE);
@@ -1709,12 +1732,31 @@ public final class VideoDetailFragment
             return;
         }
 
+        // Download is an explicit request for new formats, independent of playback.
+        if (DownloadPlayback.isLocal(currentInfo)) {
+            final StreamInfo selected = currentInfo;
+            disposables.add(ExtractorHelper.getStreamInfo(selected.getServiceId(),
+                    selected.getUrl(), false)
+                    .subscribeOn(Schedulers.io())
+                    .observeOn(AndroidSchedulers.mainThread())
+                    .subscribe(info -> {
+                        if (isAdded() && currentInfo == selected) {
+                            showDownloadDialog(info);
+                        }
+                    }, error -> ErrorUtil.showSnackbar(activity, new ErrorInfo(error,
+                            UserAction.DOWNLOAD_OPEN_DIALOG, "Loading formats", selected))));
+            return;
+        }
+        showDownloadDialog(currentInfo);
+    }
+
+    private void showDownloadDialog(final StreamInfo info) {
         try {
-            final DownloadDialog downloadDialog = new DownloadDialog(activity, currentInfo);
+            final DownloadDialog downloadDialog = new DownloadDialog(activity, info);
             downloadDialog.show(activity.getSupportFragmentManager(), "downloadDialog");
         } catch (final Exception e) {
             ErrorUtil.showSnackbar(activity, new ErrorInfo(e, UserAction.DOWNLOAD_OPEN_DIALOG,
-                    "Showing download dialog", currentInfo));
+                    "Showing download dialog", info));
         }
     }
 
