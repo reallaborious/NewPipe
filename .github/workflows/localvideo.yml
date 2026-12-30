@@ -47,8 +47,8 @@ jobs:
           arch: x86
           disable-animations: true
           script: |
-            adb install -g app/build/outputs/apk/plus/*.apk
-            adb install -t app/build/outputs/apk/androidTest/plus/*.apk
+            timeout 90 adb install --no-streaming -r -g app/build/outputs/apk/plus/*.apk || timeout 90 adb install -r -g app/build/outputs/apk/plus/*.apk
+            timeout 90 adb install --no-streaming -r -t app/build/outputs/apk/androidTest/plus/*.apk || timeout 90 adb install -r -t app/build/outputs/apk/androidTest/plus/*.apk
             bash doc/test-localmedia.sh
       - uses: actions/upload-artifact@v7
         if: always()
