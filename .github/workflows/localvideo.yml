@@ -23,8 +23,6 @@ jobs:
           openssl req -newkey rsa:2048 -nodes -x509 -days 2 -subj "/CN=127.0.0.1" \
             -addext "subjectAltName=IP:127.0.0.1" -keyout "$RUNNER_TEMP/fixture.key" \
             -out app/src/androidTest/assets/fixture.crt
-      - name: Create an Opus fixture from the synthetic test tone
-        run: ffmpeg -nostdin -loglevel error -i app/src/androidTest/assets/tone.m4a -c:a libopus app/src/androidTest/assets/tone.opus
       - name: Build, sign and test the full app
         run: ./gradlew :app:assemblePlus :app:assemblePlusAndroidTest :app:testPlusUnitTest :app:runCheckstyle :app:runKtlint -DtestPlus -DskipFormatKtlint
       - name: Verify the NewPipe Plus 3 APK

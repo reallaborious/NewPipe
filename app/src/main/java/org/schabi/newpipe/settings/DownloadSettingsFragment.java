@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.util.Log;
 
 import androidx.activity.result.ActivityResult;
@@ -195,10 +196,10 @@ public class DownloadSettingsFragment extends BasePreferenceFragment {
         final Uri current = Uri.parse(defaultPreferences.getString(preferenceKey, ""));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && Intent.ACTION_OPEN_DOCUMENT_TREE.equals(picker.getAction())
-                && android.provider.DocumentsContract.isTreeUri(current)) {
-            picker.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
-                    android.provider.DocumentsContract.buildDocumentUriUsingTree(current,
-                            android.provider.DocumentsContract.getTreeDocumentId(current)));
+                && DocumentsContract.isTreeUri(current)) {
+            picker.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
+                    DocumentsContract.buildDocumentUriUsingTree(current,
+                            DocumentsContract.getTreeDocumentId(current)));
         }
         NoFileManagerSafeGuard.launchSafe(launcher, picker, TAG, ctx);
     }
