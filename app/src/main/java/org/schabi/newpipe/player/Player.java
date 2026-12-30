@@ -987,7 +987,8 @@ public final class Player implements PlaybackListener, Listener {
 
     public void setPlaybackSpeed(final float speed) {
         final ChannelSpeedSession session = new ChannelSpeedSession(this);
-        session.commit(speed, getPlaybackPitch(), getPlaybackSkipSilence(), session.getHasOverride());
+        session.commit(speed, getPlaybackPitch(), getPlaybackSkipSilence(),
+                session.getHasOverride());
     }
 
     public float getPlaybackPitch() {

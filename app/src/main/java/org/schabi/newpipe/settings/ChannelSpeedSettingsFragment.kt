@@ -35,8 +35,9 @@ class ChannelSpeedSettingsFragment : BasePreferenceFragment() {
 
     private fun refresh() {
         val context = requireContext()
-        preferenceScreen.removeAll()
-        preferenceScreen.addPreference(
+        val screen = requireNotNull(preferenceScreen)
+        screen.removeAll()
+        screen.addPreference(
             Preference(context).apply {
                 isIconSpaceReserved = false
                 isSelectable = false
@@ -47,7 +48,7 @@ class ChannelSpeedSettingsFragment : BasePreferenceFragment() {
         for (entry in ChannelSpeeds.entries(defaultPreferences)) {
             val owner = entry.channel
             val service = runCatching { NewPipe.getService(owner.service).serviceInfo.name }.getOrDefault(owner.service.toString())
-            preferenceScreen.addPreference(
+            screen.addPreference(
                 Preference(context).apply {
                     isIconSpaceReserved = false
                     title = owner.name
