@@ -21,7 +21,7 @@ python3 doc/fixture_server.py app/src/androidTest/assets/fixture.crt "$RUNNER_TE
 server=$!
 trap 'kill "$server" || true' EXIT
 failed=0
-for test in FullAppTest#originalNavigation FullAppTest#search FullAppTest#onlineAudio FullAppTest#onlineVideo FullAppTest#originalBackground PlaylistMediaTest#airplaneDuringPlayback PlaylistMediaTest#airplaneBeforeTap PlaylistMediaTest#downloadsRowPlaysAudioInternally PlaylistMediaTest#audioMissionAndCollision PlaylistMediaTest#playAudioOnlyOnOnlineItem LocalVideoTest; do
+for test in FullAppTest#originalNavigation FullAppTest#search FullAppTest#localAudioWithoutNetworkRequests FullAppTest#onlineAudio FullAppTest#onlineVideo FullAppTest#originalBackground PlaylistMediaTest#airplaneDuringPlayback PlaylistMediaTest#airplaneBeforeTap PlaylistMediaTest#downloadsRowPlaysAudioInternally PlaylistMediaTest#audioMissionAndCollision PlaylistMediaTest#playAudioOnlyOnOnlineItem LocalVideoTest; do
     adb logcat -c
     echo "$test" | tee -a instrumentation.txt
     start=$(wc -l <requests.txt)
@@ -33,6 +33,8 @@ for test in FullAppTest#originalNavigation FullAppTest#search FullAppTest#online
         failed=1
     fi
     case "$test" in
+        *localAudioWithoutNetworkRequests)
+            if [[ -s latest-requests.txt ]]; then failed=1; else echo "No metadata or media requests" | tee -a instrumentation.txt; fi ;;
         *onlineAudio)
             grep -Fxq 'GET /api/v1/videos/audio-case' latest-requests.txt || failed=1
             grep -Fxq 'GET /audio.m4a' latest-requests.txt || failed=1

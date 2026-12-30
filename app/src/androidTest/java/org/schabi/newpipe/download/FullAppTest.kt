@@ -2,9 +2,12 @@
 package org.schabi.newpipe.download
 
 import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Environment
 import android.os.SystemClock
 import android.view.View
 import android.widget.TextView
+import androidx.appcompat.view.menu.MenuBuilder
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ActivityScenario
@@ -75,8 +78,16 @@ class FullAppTest {
             val menu = nav.menu
             fun select(id: Int) {
                 scenario.onActivity {
-                    val item = (0 until menu.size()).map { menu.getItem(it) }.first { it.title == context.getString(id) }
-                    menu.performIdentifierAction(item.itemId, 0)
+                    (nav.parent as DrawerLayout).openDrawer(nav, false)
+                    val label = context.getString(id)
+                    val item = (0 until menu.size()).map { menu.getItem(it) }.first { it.title == label }
+                    // Settings and the first kiosk both use ID 0. Dispatch the actual
+                    // row, including its group, just as NavigationView does on tap.
+                    val views = ArrayList<View>()
+                    nav.findViewsWithText(views, label, View.FIND_VIEWS_WITH_TEXT)
+                    var row = views.firstOrNull { it.isShown }
+                    while (row != null && !row.isClickable) row = row.parent as? View
+                    assertTrue(label, row?.performClick() ?: (menu as MenuBuilder).performItemAction(item, 0))
                 }
             }
             capture("drawer")
@@ -107,6 +118,9 @@ class FullAppTest {
     }
 
     @Test
+    fun localAudioWithoutNetworkRequests() = network("local-case", 0)
+
+    @Test
     fun onlineAudio() = network("audio-case", R.id.detail_play_audio_only)
 
     @Test
@@ -131,7 +145,19 @@ class FullAppTest {
         val previous = HttpsURLConnection.getDefaultSSLSocketFactory()
         val downloader = NewPipe.getDownloader()
         val url = "https://127.0.0.1:18443/videos/watch/$id"
-        val title = "Test recording"
+        val title = if (id == "local-case") "Existing recording" else "Test recording"
+        val local = if (id == "local-case") {
+            val dir = File(Environment.getExternalStorageDirectory(), "Music/NewPipe")
+            dir.mkdirs()
+            PreferenceManager.getDefaultSharedPreferences(context).edit()
+                .putString(context.getString(R.string.download_path_audio_key), Uri.fromFile(dir).toString()).apply()
+            File(dir, "$title.m4a").also { file ->
+                check(file.createNewFile())
+                instrumentation.context.assets.open("tone.m4a").use { input -> file.outputStream().use { input.copyTo(it) } }
+            }
+        } else {
+            null
+        }
         val managerDb = LocalPlaylistManager(NewPipeDatabase.getInstance(context))
         val row = StreamEntity(
             serviceId = ServiceList.PeerTube.serviceId,
@@ -165,6 +191,15 @@ class FullAppTest {
                     while (v != null && !v.isClickable) v = v.parent as? View
                     v?.performClick() == true
                 }
+                if (local != null) {
+                    await("A matching audio file must play directly from the online playlist row") {
+                        val engine = holder.player.orElse(null)?.exoPlayer ?: return@await false
+                        engine.isPlaying && engine.currentMediaItem?.localConfiguration?.uri == Uri.fromFile(local) &&
+                            engine.videoFormat == null && (engine.audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
+                    }
+                    scenario.onActivity { holder.stopService() }
+                    return@use
+                }
                 await("Waiting for PeerTube extraction") {
                     activity.findViewById<View>(R.id.detail_play_audio_only)?.isShown == true
                 }
@@ -190,6 +225,7 @@ class FullAppTest {
                 scenario.onActivity { holder.stopService() }
             }
         } finally {
+            local?.delete()
             NewPipe.init(downloader)
             HttpsURLConnection.setDefaultSSLSocketFactory(previous)
             tabs.saveTabs(original)
