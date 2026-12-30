@@ -53,7 +53,8 @@ class ChannelSpeedTest {
             val player = holder.player.orElse(null)
             android.util.Log.e(
                 "SpeedTest",
-                "$message, index=${player?.playQueue?.index} speed=${player?.playbackSpeed} saved=${ChannelSpeeds.entries(prefs)}"
+                "$message, index=${player?.playQueue?.index}, owner=${player?.let { ChannelSpeeds.current(it) }}, " +
+                    "speed=${player?.playbackSpeed} saved=${ChannelSpeeds.entries(prefs)}"
             )
         }
         throw AssertionError(message)
@@ -133,14 +134,26 @@ class ChannelSpeedTest {
     }
 
     private fun tapDialog(activity: AppCompatActivity, id: Int) {
-        tapVisible("speed dialog $id") {
+        val resource = context.resources.getResourceEntryName(id)
+        tapVisible("speed dialog $resource") {
             activity.supportFragmentManager.fragments.filterIsInstance<PlaybackParameterDialog>()
                 .firstOrNull()?.dialog?.findViewById<View>(id)
         }
     }
 
     private fun choose(activity: AppCompatActivity, steps: Int) {
-        repeat(steps) { tapDialog(activity, R.id.tempoStepUp) }
+        await("Identified channel in speed dialog") {
+            val dialog = activity.supportFragmentManager.fragments.filterIsInstance<PlaybackParameterDialog>().firstOrNull()?.dialog
+            val checkbox = dialog?.findViewById<CheckBox>(R.id.rememberChannelSpeed)
+            checkbox?.isShown == true && checkbox.text.contains("Same name")
+        }
+        repeat(steps) {
+            tapDialog(activity, R.id.tempoStepUp)
+            val expected = ChannelSpeeds.rounded(1.1f + 0.25f * (it + 1))
+            await("Preview $expected without changing default") {
+                holder.player.orElse(null)?.playbackSpeed == expected && ChannelSpeeds.global(context) == 1.1f
+            }
+        }
         tapDialog(activity, R.id.rememberChannelSpeed)
         await("Channel checkbox selected") {
             activity.supportFragmentManager.fragments.filterIsInstance<PlaybackParameterDialog>().firstOrNull()
@@ -171,12 +184,14 @@ class ChannelSpeedTest {
         prefs.edit().putFloat(context.getString(R.string.playback_speed_key), 1.1f).apply()
         playlist("speedA", true, listOf(a)) {
             playing(0, 1.1f, true)
+            runner.runOnMainSync { holder.player.get().exoPlayer!!.pause() }
             ActivityScenario.launch(PlayQueueActivity::class.java).use { scenario ->
                 lateinit var queue: PlayQueueActivity
                 scenario.onActivity { queue = it }
                 tapVisible("audio queue speed") { queue.findViewById<View>(R.id.action_playback_speed) }
                 choose(queue, 1)
                 saved(mapOf(a to 1.35f))
+                runner.runOnMainSync { holder.player.get().exoPlayer!!.play() }
                 playing(0, 1.35f, true)
             }
         }
