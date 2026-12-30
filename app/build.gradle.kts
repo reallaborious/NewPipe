@@ -4,6 +4,7 @@
  */
 
 import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.gradle.internal.tasks.L8DexDesugarLibTask
 import java.util.regex.Pattern
 
 plugins {
@@ -16,6 +17,14 @@ plugins {
     alias(libs.plugins.about.libraries)
     alias(libs.plugins.androidx.room)
     checkstyle
+}
+
+// Preserve the whole backport library for the unminified APK and its instrumentation.
+// L8's inferred rules alone discarded DesugarTimeZone.getTimeZone on Android 9.
+tasks.withType<L8DexDesugarLibTask>().configureEach {
+    if (name.startsWith("l8DexDesugarLibPlus")) {
+        keepRulesConfigurations.add("-keep class ** { *; }")
+    }
 }
 
 val gitWorkingBranch = providers.exec {

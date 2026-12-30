@@ -7,6 +7,15 @@ adb shell pm list packages | grep -Fx "package:$package"
 adb shell cmd connectivity airplane-mode disable
 adb shell svc data enable
 adb shell svc wifi enable
+adb logcat -c
+adb shell am start -W -n "$package/org.schabi.newpipe.MainActivity"
+sleep 4
+if ! adb shell pidof "$package"; then
+    adb logcat -d -s AndroidRuntime:E
+    exit 1
+fi
+echo "Standalone API 28 startup passed" | tee instrumentation.txt
+adb shell am force-stop "$package"
 adb reverse tcp:18443 tcp:18443
 python3 doc/fixture_server.py app/src/androidTest/assets/fixture.crt "$RUNNER_TEMP/fixture.key" >requests.txt 2>&1 &
 server=$!
