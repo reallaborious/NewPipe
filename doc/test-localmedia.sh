@@ -53,7 +53,7 @@ for test in FullAppTest#originalNavigation FullAppTest#search FullAppTest#localA
     tail -n "+$((start+1))" requests.txt | grep '^GET ' | tee latest-requests.txt || true
     cat last-test.txt latest-requests.txt >> instrumentation.txt
     if ! grep -Eq 'OK \([12] tests?\)' last-test.txt; then
-        adb logcat -d -s AndroidRuntime:E DownloadPlayback:D Player:D VideoDetailFragment:D MediaSourceManager:D ExoPlayerImplInternal:E TestRunner:E ErrorUtil:E NewPipe:E | tail -100
+        adb logcat -d -s AndroidRuntime:E DownloadPlayback:D Player:D VideoDetailFragment:D MediaSourceManager:D ExoPlayerImplInternal:E TestRunner:E SAFAudioTest:E ErrorUtil:E NewPipe:E | tail -100
         failed=1
     fi
     case "$test" in
@@ -72,4 +72,7 @@ mkdir -p evidence
 for shot in drawer settings audio-only local-audio deleted-case unreadable-case offline-case absent-case saf-audio; do
     adb pull "/sdcard/Android/data/$package/files/$shot.png" evidence/ || failed=1
 done
+if [[ "$failed" == 1 ]]; then
+    adb pull "/sdcard/Android/data/$package/files/saf-failure.png" evidence/ || true
+fi
 exit "$failed"

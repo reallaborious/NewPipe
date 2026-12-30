@@ -184,6 +184,7 @@ class FullAppTest {
     @Test
     fun safAudioOffline() {
         val title = "SAF offline audio"
+        val playlistName = "Folder access regression"
         val relativePath = "Download/NewPipe-SAF"
         val folder = File(Environment.getExternalStorageDirectory(), relativePath)
         check(folder.isDirectory || folder.mkdirs())
@@ -261,31 +262,50 @@ class FullAppTest {
                 duration = 12,
                 uploader = "Test channel"
             )
-            playlists.createPlaylist(title, listOf(row)).blockingGet()
-            val uid = playlists.getPlaylists().blockingFirst().single { it.orderingName == title }.uid
+            playlists.createPlaylist(playlistName, listOf(row)).blockingGet()
+            val uid = playlists.getPlaylists().blockingFirst().single { it.orderingName == playlistName }.uid
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 lateinit var activity: MainActivity
                 scenario.onActivity {
                     activity = it
-                    NavigationHelper.openLocalPlaylistFragment(it.supportFragmentManager, uid, title)
+                    NavigationHelper.openLocalPlaylistFragment(it.supportFragmentManager, uid, playlistName)
                 }
                 tapPlaylistRow(activity, title)
-                await("Built-in audio player must decode the downloaded SAF Opus file") {
-                    val player = holder.player.orElse(null) ?: return@await false
-                    val engine = player.exoPlayer ?: return@await false
-                    player.audioPlayerSelected() && engine.isPlaying &&
-                        engine.currentMediaItem?.localConfiguration?.uri == uri &&
-                        engine.videoFormat == null && (engine.audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
+                try {
+                    await("Built-in audio player must decode the downloaded SAF Opus file") {
+                        val player = holder.player.orElse(null) ?: return@await false
+                        val engine = player.exoPlayer ?: return@await false
+                        player.audioPlayerSelected() && engine.isPlaying &&
+                            engine.currentMediaItem?.localConfiguration?.uri == uri &&
+                            engine.videoFormat == null && (engine.audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
+                    }
+                } catch (failure: AssertionError) {
+                    scenario.onActivity {
+                        val player = holder.player.orElse(null)
+                        val engine = player?.exoPlayer
+                        val error = activity.findViewById<TextView>(R.id.error_message_view)?.text
+                        android.util.Log.e(
+                            "SAFAudioTest",
+                            "type=${holder.type}, state=${engine?.playbackState}, " +
+                                "uri=${engine?.currentMediaItem?.localConfiguration?.uri}, audio=${engine?.audioFormat}, " +
+                                "video=${engine?.videoFormat}, error=$error",
+                            engine?.playerError
+                        )
+                    }
+                    capture("saf-failure")
+                    throw failure
                 }
                 capture("saf-audio")
                 scenario.onActivity { holder.stopService() }
             }
-            resolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            resolver.releasePersistableUriPermission(tree, flags)
+            context.revokeUriPermission(tree, flags)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 lateinit var activity: MainActivity
                 scenario.onActivity {
                     activity = it
-                    NavigationHelper.openLocalPlaylistFragment(it.supportFragmentManager, uid, title)
+                    NavigationHelper.openLocalPlaylistFragment(it.supportFragmentManager, uid, playlistName)
                 }
                 tapPlaylistRow(activity, title)
                 await("A revoked SAF grant must display the storage error") {
