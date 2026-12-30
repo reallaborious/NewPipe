@@ -107,7 +107,8 @@ import java.util.Objects;
 public class MainActivity extends AppCompatActivity {
     private static final String TAG = "MainActivity";
     @SuppressWarnings("ConstantConditions")
-    public static final boolean DEBUG = !BuildConfig.BUILD_TYPE.equals("release");
+    public static final boolean DEBUG = !BuildConfig.BUILD_TYPE.equals("release")
+            && !BuildConfig.BUILD_TYPE.equals("plus");
 
     private ActivityMainBinding mainBinding;
     private DrawerHeaderBinding drawerHeaderBinding;
@@ -172,6 +173,16 @@ public class MainActivity extends AppCompatActivity {
                 .getHeaderView(0));
         toolbarLayoutBinding = mainBinding.toolbarLayout;
         setContentView(mainBinding.getRoot());
+
+        // Legacy shared Movies/NewPipe and Music/NewPipe may belong to another installation.
+        if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.P
+                && checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED
+                && !sharedPreferences.getBoolean("asked_download_read", false)) {
+            sharedPreferences.edit().putBoolean("asked_download_read", true).apply();
+            requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE},
+                    831);
+        }
 
         if (getSupportFragmentManager().getBackStackEntryCount() == 0) {
             initFragments();
@@ -656,6 +667,10 @@ public class MainActivity extends AppCompatActivity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         for (final int i : grantResults) {
             if (i == PackageManager.PERMISSION_DENIED) {
+                if (requestCode == 831) {
+                    android.widget.Toast.makeText(this, R.string.storage_read_denied,
+                            android.widget.Toast.LENGTH_LONG).show();
+                }
                 return;
             }
         }

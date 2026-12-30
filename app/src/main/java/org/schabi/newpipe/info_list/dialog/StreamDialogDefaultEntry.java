@@ -1,7 +1,6 @@
 package org.schabi.newpipe.info_list.dialog;
 
 import static org.schabi.newpipe.util.NavigationHelper.openChannelFragment;
-import static org.schabi.newpipe.util.SparseItemUtil.fetchItemInfoIfSparse;
 import static org.schabi.newpipe.util.SparseItemUtil.fetchStreamInfoAndSaveToDatabase;
 import static org.schabi.newpipe.util.SparseItemUtil.fetchUploaderUrlIfSparse;
 
@@ -20,6 +19,7 @@ import org.schabi.newpipe.error.UserAction;
 import org.schabi.newpipe.local.dialog.PlaylistAppendDialog;
 import org.schabi.newpipe.local.dialog.PlaylistDialog;
 import org.schabi.newpipe.local.history.HistoryRecordManager;
+import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.external_communication.KoreUtils;
 import org.schabi.newpipe.util.external_communication.ShareUtils;
@@ -55,8 +55,7 @@ public enum StreamDialogDefaultEntry {
      */
     ENQUEUE(R.string.enqueue_stream, (fragment, item) -> {
             final Context ctx = fragment.requireContext().getApplicationContext();
-            fetchItemInfoIfSparse(ctx, item, singlePlayQueue ->
-                NavigationHelper.enqueueOnPlayer(ctx, singlePlayQueue));
+            NavigationHelper.enqueueOnPlayer(ctx, new SinglePlayQueue(item));
     }),
 
     /**
@@ -65,20 +64,20 @@ public enum StreamDialogDefaultEntry {
      */
     ENQUEUE_NEXT(R.string.enqueue_next_stream, (fragment, item) -> {
             final Context ctx = fragment.requireContext().getApplicationContext();
-            fetchItemInfoIfSparse(ctx, item, singlePlayQueue ->
-                NavigationHelper.enqueueNextOnPlayer(ctx, singlePlayQueue));
+            NavigationHelper.enqueueNextOnPlayer(ctx, new SinglePlayQueue(item));
     }),
+
+    PLAY_AUDIO_ONLY(R.string.play_audio_only, (fragment, item) ->
+            NavigationHelper.playAudioOnly(fragment.requireContext(), new SinglePlayQueue(item))),
 
     START_HERE_ON_BACKGROUND(R.string.start_here_on_background, (fragment, item) -> {
             final Context ctx = fragment.requireContext().getApplicationContext();
-            fetchItemInfoIfSparse(ctx, item, singlePlayQueue ->
-                NavigationHelper.playOnBackgroundPlayer(ctx, singlePlayQueue, true));
+            NavigationHelper.playOnBackgroundPlayer(ctx, new SinglePlayQueue(item), true);
     }),
 
     START_HERE_ON_POPUP(R.string.start_here_on_popup, (fragment, item) -> {
             final Context ctx = fragment.requireContext().getApplicationContext();
-            fetchItemInfoIfSparse(ctx, item, singlePlayQueue ->
-                NavigationHelper.playOnPopupPlayer(ctx, singlePlayQueue, true));
+            NavigationHelper.playOnPopupPlayer(ctx, new SinglePlayQueue(item), true);
     }),
 
     SET_AS_PLAYLIST_THUMBNAIL(R.string.set_as_playlist_thumbnail, (fragment, item) -> {

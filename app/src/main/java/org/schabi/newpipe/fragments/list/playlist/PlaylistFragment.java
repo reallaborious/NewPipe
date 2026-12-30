@@ -143,6 +143,13 @@ public class PlaylistFragment extends BaseListInfoFragment<StreamInfoItem, Playl
         infoListAdapter.setUseMiniVariant(true);
     }
 
+    @Override
+    protected void onStreamSelected(final StreamInfoItem item) {
+        onItemSelected(item);
+        NavigationHelper.openVideoDetailFragment(requireContext(), getFM(), item.getServiceId(),
+                item.getUrl(), item.getName(), getPlayQueueStartingAt(item), false);
+    }
+
     private PlayQueue getPlayQueueStartingAt(final StreamInfoItem infoItem) {
         return getPlayQueue(Math.max(infoListAdapter.getItemsList().indexOf(infoItem), 0));
     }
@@ -155,6 +162,9 @@ public class PlaylistFragment extends BaseListInfoFragment<StreamInfoItem, Playl
                     new InfoItemDialog.Builder(getActivity(), context, this, item);
 
             dialogBuilder
+                    .setAction(StreamDialogDefaultEntry.PLAY_AUDIO_ONLY,
+                            (f, i) -> NavigationHelper.playAudioOnly(
+                                    context, getPlayQueueStartingAt(item)))
                     .setAction(
                             StreamDialogDefaultEntry.START_HERE_ON_BACKGROUND,
                             (f, infoItem) -> NavigationHelper.playOnBackgroundPlayer(

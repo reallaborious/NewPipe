@@ -22,6 +22,11 @@
         android:title="@string/enqueue" />
 
     <item
+        android:id="@+id/play_local_video"
+        android:visible="false"
+        android:title="@string/play_local_video" />
+
+    <item
         android:id="@+id/menu_item_share"
         android:title="@string/share" />
 

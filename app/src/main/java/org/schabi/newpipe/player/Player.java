@@ -88,6 +88,7 @@ import org.schabi.newpipe.databinding.PlayerBinding;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
 import org.schabi.newpipe.error.UserAction;
+import org.schabi.newpipe.download.DownloadPlayback;
 import org.schabi.newpipe.extractor.Image;
 import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
@@ -120,7 +121,6 @@ import org.schabi.newpipe.player.ui.PlayerUiList;
 import org.schabi.newpipe.player.ui.PopupPlayerUi;
 import org.schabi.newpipe.player.ui.VideoPlayerUi;
 import org.schabi.newpipe.util.DependentPreferenceHelper;
-import org.schabi.newpipe.util.ExtractorHelper;
 import org.schabi.newpipe.util.ListHelper;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.SerializedCache;
@@ -165,6 +165,7 @@ public final class Player implements PlaybackListener, Listener {
     public static final String PLAY_QUEUE_KEY = "play_queue_key";
     public static final String RESUME_PLAYBACK = "resume_playback";
     public static final String PLAY_WHEN_READY = "play_when_ready";
+    public static final String STRICT_AUDIO = "strict_audio";
     public static final String PLAYER_TYPE = "player_type";
     public static final String PLAYER_INTENT_TYPE = "player_intent_type";
     public static final String PLAYER_INTENT_DATA = "player_intent_data";
@@ -236,6 +237,7 @@ public final class Player implements PlaybackListener, Listener {
      * Audio-only mode does not mean that player type is background, but that the player was
      * minimized to background and will change to the original player type automatically.
      */
+    private boolean strictAudio;
     private boolean isAudioOnly = false;
     private boolean isPrepared = false;
 
@@ -363,6 +365,10 @@ public final class Player implements PlaybackListener, Listener {
         if (playerIntentType != PlayerIntentType.TimestampChange) {
             playerType = IntentCompat.getSerializableExtra(intent, PLAYER_TYPE, PlayerType.class);
         }
+        final boolean oldStrictAudio = strictAudio;
+        if (playerIntentType == PlayerIntentType.AllOthers || playQueue == null) {
+            strictAudio = audioPlayerSelected() && intent.getBooleanExtra(STRICT_AUDIO, false);
+        }
         initUIsForCurrentPlayerType();
         isAudioOnly = audioPlayerSelected();
 
@@ -406,7 +412,7 @@ public final class Player implements PlaybackListener, Listener {
                 final var data = Objects.requireNonNull(IntentCompat.getParcelableExtra(intent,
                         PLAYER_INTENT_DATA, TimestampChangeData.class));
                 final Single<StreamInfo> single =
-                        ExtractorHelper.getStreamInfo(data.getServiceId(), data.getUrl(), false);
+                        DownloadPlayback.stream(data.getServiceId(), data.getUrl(), null, false);
                 streamItemDisposable.add(single.subscribeOn(Schedulers.io())
                         .observeOn(AndroidSchedulers.mainThread())
                         .subscribe(info -> {
@@ -462,6 +468,21 @@ public final class Player implements PlaybackListener, Listener {
 
         final PlayQueue newQueue = getPlayQueueFromCache(intent);
         if (newQueue == null) {
+            return;
+        }
+
+        if (oldStrictAudio != strictAudio && playQueue != null
+                && playQueue.equalStreamsAndIndex(newQueue)) {
+            initPlayback(newQueue, playWhenReady);
+            return;
+        }
+
+        // The file may have finished downloading or been deleted since the last tap.
+        if (newQueue.getItem() != null && playQueue != null
+                && playQueue.equalStreamsAndIndex(newQueue)
+                && newQueue.getItem().hasLocalSource()
+                != getCurrentStreamInfo().map(DownloadPlayback::isLocal).orElse(false)) {
+            initPlayback(newQueue, playWhenReady);
             return;
         }
 
@@ -1152,6 +1173,12 @@ public final class Player implements PlaybackListener, Listener {
             changeState(STATE_BUFFERING);
         }
         simpleExoPlayer.setMediaSource(mediaSource, false);
+        // Preparing window zero before the selected window can surface an unrelated
+        // error from a missing earlier download before onPlaybackSynchronize runs.
+        if (playQueue != null && playQueue.getIndex() != simpleExoPlayer.getCurrentMediaItemIndex()
+                && playQueue.getIndex() < simpleExoPlayer.getMediaItemCount()) {
+            simpleExoPlayer.seekToDefaultPosition(playQueue.getIndex());
+        }
         simpleExoPlayer.prepare();
     }
 
@@ -1266,6 +1293,7 @@ public final class Player implements PlaybackListener, Listener {
     //////////////////////////////////////////////////////////////////////////*/
     //region Repeat and shuffle
 
+    @Override
     @RepeatMode
     public int getRepeatMode() {
         return exoPlayerIsNull() ? REPEAT_MODE_OFF : simpleExoPlayer.getRepeatMode();
@@ -1587,9 +1615,15 @@ public final class Player implements PlaybackListener, Listener {
             case ERROR_CODE_IO_NETWORK_CONNECTION_FAILED:
             case ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT:
             case ERROR_CODE_UNSPECIFIED:
-                // Reload playback on unexpected errors:
-                setRecovery();
-                reloadPlayQueueManager();
+                if (getCurrentStreamInfo().map(DownloadPlayback::isLocal).orElse(false)) {
+                    // Retrying a local I/O failure cannot reconnect to a server.
+                    if (playQueue != null) {
+                        playQueue.error();
+                    }
+                } else {
+                    setRecovery();
+                    reloadPlayQueueManager();
+                }
                 break;
             default:
                 // API, remote and renderer errors belong here:
@@ -2022,8 +2056,11 @@ public final class Player implements PlaybackListener, Listener {
     @Override // own playback listener
     @Nullable
     public MediaSource sourceOf(final PlayQueueItem item, final StreamInfo info) {
+        if (DownloadPlayback.isLocal(info)) {
+            return DownloadPlayback.source(context, info);
+        }
         if (audioPlayerSelected()) {
-            return audioResolver.resolve(info);
+            return strictAudio ? audioResolver.resolveAudioOnly(info) : audioResolver.resolve(info);
         }
 
         if (isAudioOnly && videoResolver.getStreamSourceType().orElse(
