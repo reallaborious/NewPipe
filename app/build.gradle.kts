@@ -19,11 +19,15 @@ plugins {
     checkstyle
 }
 
-// Preserve the whole backport library for the unminified APK and its instrumentation.
-// L8's inferred rules alone discarded DesugarTimeZone.getTimeZone on Android 9.
-tasks.withType<L8DexDesugarLibTask>().configureEach {
-    if (name.startsWith("l8DexDesugarLibPlus")) {
-        keepRulesConfigurations.add("-keep class ** { *; }")
+// Android 9 loads the instrumentation APK's backports first. Include the app's
+// DEX references in the test APK's L8 analysis, or its partial copy shadows
+// methods that only the app uses (e.g. OkHttp's DesugarTimeZone.getTimeZone).
+if (System.getProperty("testPlus") != null) {
+    afterEvaluate {
+        val appL8 = tasks.named<L8DexDesugarLibTask>("l8DexDesugarLibPlus")
+        tasks.named<L8DexDesugarLibTask>("l8DexDesugarLibPlusAndroidTest") {
+            dexFiles.from(appL8.map { it.dexFiles })
+        }
     }
 }
 
