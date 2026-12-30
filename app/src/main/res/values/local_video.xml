@@ -10,4 +10,8 @@
     <string name="no_separate_audio">This service has no separate audio stream. Background playback is still available.</string>
     <string name="local_unreadable">Cannot read the download or folder. Check Storage permission and the SD card. Streaming stopped.</string>
     <string name="local_offline">No local copy available. Connect to the internet to stream this item.</string>
+    <string name="downloaded_videos">Downloaded videos</string>
+    <string name="downloads_skipped">Some files are missing or unreadable. Check folder access and refresh.</string>
+    <string name="no_downloads_ready">No completed downloads of this type yet.</string>
+    <string name="refresh_downloads">Refresh downloads</string>
 </resources>

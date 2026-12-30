@@ -7,4 +7,8 @@
     <string name="local_playing_video">Скачанное видео</string>
     <string name="local_unreadable">Нет доступа к файлу или папке. Проверьте разрешение на доступ к хранилищу и SD-карту. Если нужно, заново выберите папку в разделе «Настройки → Скачать».</string>
     <string name="local_offline">Локальная копия не найдена. Подключитесь к интернету, чтобы воспроизвести запись.</string>
+    <string name="downloaded_videos">Скачанные видео</string>
+    <string name="downloads_skipped">Некоторые файлы недоступны. Проверьте доступ к папкам и обновите список.</string>
+    <string name="no_downloads_ready">Завершённых загрузок этого типа пока нет.</string>
+    <string name="refresh_downloads">Обновить список загрузок</string>
 </resources>

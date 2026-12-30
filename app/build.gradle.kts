@@ -111,8 +111,9 @@ configure<ApplicationExtension> {
             isShrinkResources = false
             isMinifyEnabled = false
             isDebuggable = false
-            applicationIdSuffix = ".plus3"
-            resValue("string", "app_name", "NewPipe Plus 3")
+            val preview = System.getProperty("playlistPreview") != null
+            applicationIdSuffix = if (preview) ".plus3.preview" else ".plus3"
+            resValue("string", "app_name", if (preview) "NewPipe Plus Preview" else "NewPipe Plus 3")
             // CI signs disposable emulator builds. Distributable builds are signed offline.
             if (System.getProperty("testPlus") != null) {
                 signingConfig = signingConfigs.getByName("debug")

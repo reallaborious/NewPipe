@@ -38,7 +38,7 @@ object DownloadPlayback {
         }
     }
 
-    internal fun inspect(context: Context, service: Int, url: String, title: String, uri: Uri, audioDownload: Boolean): LocalInfo {
+    internal fun inspect(context: Context, service: Int, url: String, title: String, uri: Uri, audioDownload: Boolean, requireTracks: Boolean = false): LocalInfo {
         var audio = false
         var video = false
         var seconds = -1L
@@ -63,6 +63,18 @@ object DownloadPlayback {
         // MediaExtractor may open a URI via a provider-specific alternate path.
         val first = context.contentResolver.openInputStream(uri)?.use { it.read() }
         if (first == null || first < 0) throw IOException("Empty download")
+        if (!audio && !video && first == 'O'.code) {
+            // Some older Android extractors cannot read Ogg Opus. Check the
+            // identification packet before handing it to the built-in player.
+            context.contentResolver.openInputStream(uri)?.buffered()?.use { input ->
+                val header = ByteArray(64)
+                if (input.read(header) == header.size) {
+                    val data = String(header, Charsets.ISO_8859_1)
+                    audio = data.startsWith("OggS") && data.indexOf("OpusHead") == 28
+                }
+            }
+        }
+        if (!audio && !video && requireTracks) throw IOException("No media tracks")
         if (!audio && !video) {
             val suffix = uri.lastPathSegment.orEmpty().substringAfterLast('.').lowercase()
             video = !audioDownload && suffix !in setOf("m4a", "opus", "ogg", "mp3", "weba", "aac", "flac", "wav", "m4b") &&

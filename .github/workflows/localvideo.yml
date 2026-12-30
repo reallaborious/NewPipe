@@ -1,5 +1,7 @@
 name: NewPipe Plus Android 9
 on:
+  push:
+    branches: [downloaded-playlists]
   pull_request:
     branches: [dev]
     paths:
@@ -16,7 +18,10 @@ permissions:
 
 jobs:
   playback:
-    if: github.repository == 'reallaborious/NewPipe'
+    if: >-
+      github.repository == 'reallaborious/NewPipe' &&
+      !(github.event_name == 'pull_request' && github.head_ref == 'downloaded-playlists' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -32,15 +37,15 @@ jobs:
             -addext "subjectAltName=IP:127.0.0.1" -keyout "$RUNNER_TEMP/fixture.key" \
             -out app/src/androidTestPlus/assets/fixture.crt
       - name: Build, sign and test the full app
-        run: ./gradlew :app:assemblePlus :app:assemblePlusAndroidTest :app:testPlusUnitTest :app:runCheckstyle :app:runKtlint -DtestPlus -DskipFormatKtlint
-      - name: Verify the NewPipe Plus 3 APK
+        run: ./gradlew :app:assemblePlus :app:assemblePlusAndroidTest :app:testPlusUnitTest :app:runCheckstyle :app:runKtlint -DtestPlus -DplaylistPreview -DskipFormatKtlint
+      - name: Verify the separate preview APK
         run: |
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           "$signer" verify --verbose --print-certs app/build/outputs/apk/plus/app-plus.apk
           sha256sum app/build/outputs/apk/plus/app-plus.apk
           metadata=app/build/outputs/apk/plus/output-metadata.json
-          jq -e '.applicationId == "org.schabi.newpipe.plus3" and (.elements | length == 1) and
-            .elements[0].versionCode > 1017 and (.elements[0].versionName | contains("-plus."))' "$metadata"
+          jq -e '.applicationId == "org.schabi.newpipe.plus3.preview" and (.elements | length == 1) and
+            .elements[0].versionCode == 1019 and (.elements[0].versionName | contains("-plus."))' "$metadata"
           jq '.elements[0] | {versionName, versionCode}' "$metadata"
       - name: Enable emulator acceleration
         run: |
@@ -55,7 +60,13 @@ jobs:
           script: |
             timeout 90 adb install --no-streaming -r -g app/build/outputs/apk/plus/*.apk || timeout 90 adb install -r -g app/build/outputs/apk/plus/*.apk
             timeout 90 adb install --no-streaming -r -t app/build/outputs/apk/androidTest/plus/*.apk || timeout 90 adb install -r -t app/build/outputs/apk/androidTest/plus/*.apk
-            bash doc/test-localmedia.sh
+            bash doc/test-localmedia.sh org.schabi.newpipe.plus3.preview
+      - uses: actions/upload-artifact@v7
+        with:
+          name: NewPipe
+          retention-days: 3
+          path: app/build/outputs/apk/plus/*.apk
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -64,3 +75,30 @@ jobs:
           path: |
             instrumentation.txt
             evidence/*.png
+
+  publish:
+    if: github.event_name == 'push' && github.repository == 'reallaborious/NewPipe' && github.ref == 'refs/heads/downloaded-playlists'
+    needs: playback
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the tested APK as a GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name NewPipe --dir dist
+          mv dist/app-plus.apk dist/NewPipe-Preview.apk
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name LocalVideoTests --dir checks
+          (cd dist && sha256sum NewPipe-Preview.apk > NewPipe-Preview.apk.sha256)
+          tag="playlists-${GITHUB_SHA::12}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists: $tag"
+            exit 0
+          fi
+          gh release create "$tag" dist/NewPipe-Preview.apk dist/NewPipe-Preview.apk.sha256 checks/instrumentation.txt checks/evidence/*.png \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "NewPipe Plus Preview 0.29.3-plus.2-rc.2 (${GITHUB_SHA::12})" \
+            --notes "Unofficial test build of the full NewPipe fork at $GITHUB_SHA. Installs alongside Plus 3 with a separate package, temporary CI signing key and empty settings. Keep your original app. Grant Storage access or select your existing audio and video folders in Settings. In Downloads, choose Downloaded audio or Downloaded videos, then Play All or a row. See doc/localmedia.md for limitations."

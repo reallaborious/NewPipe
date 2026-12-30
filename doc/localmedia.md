@@ -84,3 +84,33 @@ and a controlled HTTPS endpoint running on the CI runner. Its test certificate i
 by instrumentation only. The server records the media requested after tapping each control.
 A separate cached test uses an unusable video URL. These checks cannot establish live
 YouTube availability or Samsung-specific storage access.
+
+## Downloaded playlists preview
+
+**0.29.3-plus.2-rc.2** (1019) is an unconfirmed candidate. CI on the
+`downloaded-playlists` branch builds with `-DtestPlus -DplaylistPreview` for
+a separate `org.schabi.newpipe.plus3.preview` installation called NewPipe Plus
+Preview. The prerelease contains the same test-signed APK that ran on API 28.
+Keep Plus 3 installed. Its settings, grants and catalog remain private to it.
+The preview has its own data. Grant Storage access or select the existing
+folders again under Settings → Download. Do not delete files in Downloads
+if they are shared by both installations.
+
+Open **Downloads → Downloaded audio** or **Downloads → Downloaded videos**.
+Play All starts at the top, or tap a file to start there with the whole list
+in order. Audio uses NewPipe’s background player and notification controls.
+Video uses the main player. Both queues use device URIs only. They do not
+write file paths to watch history, request online replacements, or edit saved
+playlists. A running queue keeps its original order when a new download finishes.
+
+The lists are read-only views over completed downloads, newest catalog timestamp
+first, plus playable files directly inside the configured video and audio folders
+in filename order per folder. Shared file identities appear once. Files in these
+folders may come from other apps. Dedicated folders prevent unrelated media
+from appearing. Pending NewPipe missions are excluded. Track detection puts files
+with a video track into videos even if they also contain audio. Unrecognized
+containers, inaccessible files and empty files are skipped. Android cannot
+determine the completion state of another app’s partially written media.
+The lists refresh on opening, on return and when the download service reports
+completion. Use refresh after external moves or deletions. Missing or inaccessible
+files are never deleted from the catalog by the playlist.

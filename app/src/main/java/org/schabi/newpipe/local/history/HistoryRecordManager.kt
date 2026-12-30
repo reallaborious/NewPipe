@@ -124,7 +124,12 @@ class HistoryRecordManager(context: Context) {
         return streamTable.upsert(StreamEntity(info))
     }
 
+    // Temporary device queues have no web identity. Do not save private paths
+    // as remote streams or overwrite the history of another download.
+    private fun devicePath(url: String) = url.startsWith("file:") || url.startsWith("content:")
+
     fun onViewed(info: StreamInfo): Maybe<Long> {
+        if (devicePath(info.url)) return Maybe.empty()
         if (!isStreamHistoryEnabled) {
             return Maybe.empty()
         }
@@ -228,6 +233,7 @@ class HistoryRecordManager(context: Context) {
     // ///////////////////////////////////////////////////////
 
     fun loadStreamState(queueItem: PlayQueueItem): Maybe<StreamStateEntity> {
+        if (devicePath(queueItem.url)) return Maybe.empty()
         return queueItem.stream
             .map { info -> historyId(info) }
             .flatMapPublisher { streamId -> streamStateTable.getState(streamId) }
@@ -238,6 +244,7 @@ class HistoryRecordManager(context: Context) {
     }
 
     fun loadStreamState(info: StreamInfo): Maybe<StreamStateEntity> {
+        if (devicePath(info.url)) return Maybe.empty()
         return Single.fromCallable { historyId(info) }
             .flatMapPublisher { streamId -> streamStateTable.getState(streamId) }
             .firstElement()
@@ -277,6 +284,7 @@ class HistoryRecordManager(context: Context) {
     }
 
     fun saveStreamState(info: StreamInfo, progressMillis: Long): Completable {
+        if (devicePath(info.url)) return Completable.complete()
         return rxCompletable(Dispatchers.IO) {
             database.withWriteTransaction {
                 val streamId = historyId(info)

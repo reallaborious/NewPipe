@@ -9,9 +9,12 @@ base = "https://127.0.0.1:18443"
 assets = Path("app/src/androidTestPlus/assets")
 
 class Media(BaseHTTPRequestHandler):
+    def do_HEAD(self):
+        self.do_GET()
+
     def do_GET(self):
         path = self.path.split("?")[0]
-        print("GET", path, flush=True)
+        print(self.command, path, flush=True)
         if path in ("/audio.m4a", "/video.mp4"):
             audio = path.endswith(".m4a")
             data = (assets / ("tone.m4a" if audio else "offline.mp4")).read_bytes()
@@ -40,7 +43,8 @@ class Media(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        self.wfile.write(data)
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
 server = ThreadingHTTPServer(("127.0.0.1", 18443), Media)
 ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

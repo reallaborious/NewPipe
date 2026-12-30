@@ -135,6 +135,10 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
 
+        <activity
+            android:name=".download.DownloadPlaylistActivity"
+            android:exported="false" />
+
         <!-- giga get related -->
         <activity
             android:name=".download.DownloadActivity"

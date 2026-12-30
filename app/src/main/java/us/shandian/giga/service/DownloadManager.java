@@ -462,6 +462,17 @@ public class DownloadManager {
         }
     }
 
+    /** Snapshot incomplete targets, including paused downloads and postprocessing. */
+    public synchronized List<android.net.Uri> pendingTargets() {
+        final List<android.net.Uri> paths = new ArrayList<>();
+        for (final DownloadMission mission : mMissionsPending) {
+            if (mission.storage != null && !mission.storage.isInvalid()) {
+                paths.add(mission.storage.getUri());
+            }
+        }
+        return paths;
+    }
+
     public MissionIterator getIterator() {
         mSelfMissionsControl = true;
         return new MissionIterator();
