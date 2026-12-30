@@ -107,7 +107,8 @@ class ChannelSpeedTest {
                 }
                 tapPlaylistRow(main, rows.first().title)
                 test(main)
-                scenario.onActivity { holder.stopService() }
+                // Starting the queue activity can close the original main activity.
+                runner.runOnMainSync { holder.stopService() }
             }
         } finally {
             prefs.edit().putString(key, previous).apply()
@@ -126,7 +127,10 @@ class ChannelSpeedTest {
                 return@await false
             }
             if (audio) {
-                player.audioPlayerSelected() && engine.videoFormat == null && (engine.audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
+                // The full app keeps the main renderer for a potentially mixed playlist.
+                // Single audio items use the dedicated background player.
+                val correctMode = if (player.playQueue?.size() == 1) player.audioPlayerSelected() else player.videoPlayerSelected()
+                correctMode && engine.videoFormat == null && (engine.audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
             } else {
                 player.videoPlayerSelected() && (engine.videoDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
             }
@@ -250,6 +254,14 @@ class ChannelSpeedTest {
 
     @Test
     fun restartOffline() {
+        saved(mapOf(a to 1.75f))
+        playlist("single", true, listOf(a)) {
+            playing(0, 1.75f, true)
+        }
+    }
+
+    @Test
+    fun audioQueueOffline() {
         saved(mapOf(a to 1.75f))
         playlist("restarted", true, listOf(a, b)) {
             playing(0, 1.75f, true)

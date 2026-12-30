@@ -41,7 +41,7 @@ for test in FullAppTest#originalNavigation FullAppTest#search FullAppTest#localA
     FullAppTest#deletedDownloadOnline FullAppTest#unreadableDownloadOnline \
     PlaylistMediaTest#downloadsRowPlaysAudioInternally PlaylistMediaTest#audioMissionAndCollision PlaylistMediaTest#playAudioOnlyOnOnlineItem LocalVideoTest \
     PlaylistMediaTest#airplaneDuringPlayback PlaylistMediaTest#airplaneBeforeTap FullAppTest#deletedDownloadOffline FullAppTest#neverDownloadedOffline FullAppTest#safAudioOffline FullAppTest#ungrantedSafOffline \
-    ChannelSpeedTest#saveAudioOffline ChannelSpeedTest#videoQueueOffline ChannelSpeedTest#editSettingsOffline ChannelSpeedTest#restartOffline; do
+    ChannelSpeedTest#saveAudioOffline ChannelSpeedTest#videoQueueOffline ChannelSpeedTest#editSettingsOffline ChannelSpeedTest#restartOffline ChannelSpeedTest#audioQueueOffline; do
     if [[ "$test" == ChannelSpeedTest* ]]; then
         adb shell am force-stop "$package"
     fi

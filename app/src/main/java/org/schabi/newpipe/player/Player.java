@@ -1477,6 +1477,8 @@ public final class Player implements PlaybackListener, Listener {
                     + "], pitch = [" + playbackParameters.pitch + "]");
         }
         UIs.call(playerUi -> playerUi.onPlaybackParametersChanged(playbackParameters));
+        // The audio queue toolbar also needs changes made by settings and auto-advance.
+        notifyPlaybackUpdateToListeners();
     }
 
     @Override
