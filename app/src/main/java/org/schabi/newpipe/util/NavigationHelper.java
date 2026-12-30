@@ -170,7 +170,12 @@ public final class NavigationHelper {
         ContextCompat.startForegroundService(context, intent);
     }
 
-    /** Explicit audio playback never falls back to downloading a combined video stream. */
+    /**
+     * Starts the built-in audio player without a fallback to combined video streams.
+     *
+     * @param context context used to start the foreground player service
+     * @param queue ordered streams and the selected starting index
+     */
     public static void playAudioOnly(final Context context, final PlayQueue queue) {
         final Intent intent = getPlayerIntent(context, PlayerService.class, queue,
                 PlayerIntentType.AllOthers)
