@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
+import androidx.preference.PreferenceManager
 import com.google.android.exoplayer2.ExoPlayer
 import com.google.android.exoplayer2.MediaItem
 import com.google.android.exoplayer2.PlaybackException
@@ -16,13 +17,19 @@ import com.google.android.exoplayer2.source.ProgressiveMediaSource
 import com.google.android.exoplayer2.ui.PlayerView
 import com.google.android.exoplayer2.upstream.ContentDataSource
 import com.google.android.exoplayer2.upstream.FileDataSource
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
+import io.reactivex.rxjava3.core.Single
+import io.reactivex.rxjava3.disposables.Disposable
+import io.reactivex.rxjava3.schedulers.Schedulers
 import org.schabi.newpipe.R
+import org.schabi.newpipe.player.helper.ChannelSpeeds
 
 class LocalVideoActivity : Activity() {
     private lateinit var surface: PlayerView
     private var player: ExoPlayer? = null
     private var position = 0L
     private var resume = true
+    private var lookup: Disposable? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -52,8 +59,18 @@ class LocalVideoActivity : Activity() {
             }
         })
         engine.setMediaSource(factory.createMediaSource(MediaItem.fromUri(uri)), position)
-        engine.playWhenReady = resume
-        engine.prepare()
+        val source = intent.getStringExtra(SOURCE)
+        val context = applicationContext
+        val defaultSpeed = ChannelSpeeds.global(context)
+        lookup = Single.fromCallable {
+            val owner = ChannelSpeeds.local(context, null, source, uri)
+            ChannelSpeeds.saved(PreferenceManager.getDefaultSharedPreferences(context), owner) ?: defaultSpeed
+        }.subscribeOn(Schedulers.io()).onErrorReturnItem(defaultSpeed).observeOn(AndroidSchedulers.mainThread())
+            .subscribe { speed ->
+                engine.setPlaybackSpeed(speed)
+                engine.playWhenReady = resume
+                engine.prepare()
+            }
     }
 
     private fun fail() {
@@ -76,6 +93,7 @@ class LocalVideoActivity : Activity() {
     }
 
     override fun onStop() {
+        lookup?.dispose()
         rememberPosition()
         surface.player = null
         player?.release()
@@ -85,9 +103,12 @@ class LocalVideoActivity : Activity() {
     }
 
     companion object {
+        private const val SOURCE = "download_source"
+
         @JvmStatic
-        fun play(context: Context, uri: Uri) {
-            context.startActivity(Intent(context, LocalVideoActivity::class.java).setData(uri))
+        @JvmOverloads
+        fun play(context: Context, uri: Uri, source: String? = null) {
+            context.startActivity(Intent(context, LocalVideoActivity::class.java).setData(uri).putExtra(SOURCE, source))
         }
     }
 }

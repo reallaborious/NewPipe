@@ -3,6 +3,14 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:title="@string/settings_category_video_audio_title">
 
+    <Preference
+        android:key="channel_speed_settings"
+        android:fragment="org.schabi.newpipe.settings.ChannelSpeedSettingsFragment"
+        android:title="@string/channel_speed_title"
+        android:summary="@string/channel_speed_summary"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
     <ListPreference
         android:defaultValue="@string/default_resolution_value"
         android:entries="@array/resolution_list_description"

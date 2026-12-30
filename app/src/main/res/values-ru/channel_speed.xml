@@ -1,0 +1,13 @@
+<resources>
+    <string name="channel_speed_title">Скорость воспроизведения по каналам</string>
+    <string name="channel_speed_summary">Изменение и удаление сохранённых скоростей для видео и аудио.</string>
+    <string name="channel_speed_save">Запомнить скорость для канала «%1$s»</string>
+    <string name="channel_speed_only">Скорость изменится только для этого канала.</string>
+    <string name="channel_speed_global">Скорость изменится для всех каналов без сохранённой скорости.</string>
+    <string name="channel_speed_restore">Нажмите ОК, чтобы удалить настройку канала и использовать общую скорость.</string>
+    <string name="channel_speed_changed">Воспроизведение изменилось. Откройте настройки скорости ещё раз.</string>
+    <string name="channel_speed_default">Общая скорость · %1$s</string>
+    <string name="channel_speed_help">В видеоплеере или очереди аудио нажмите на скорость, отметьте «Запомнить скорость для канала» и нажмите ОК. Чтобы изменить или удалить настройку, выберите канал в списке.</string>
+    <string name="channel_speed_range">Введите скорость от 0,10 до 3,00</string>
+    <string name="channel_speed_entry">%1$s · %2$s\n%3$s</string>
+</resources>

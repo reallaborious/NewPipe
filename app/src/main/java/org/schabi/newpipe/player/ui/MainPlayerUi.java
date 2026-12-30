@@ -879,9 +879,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
     @Override
     protected void onPlaybackSpeedClicked() {
         getParentActivity().ifPresent(activity ->
-                PlaybackParameterDialog.newInstance(player.getPlaybackSpeed(),
-                                player.getPlaybackPitch(), player.getPlaybackSkipSilence(),
-                                player::setPlaybackParameters)
+                PlaybackParameterDialog.newInstance(player)
                         .show(activity.getSupportFragmentManager(), null));
     }
 

@@ -22,6 +22,9 @@ import org.schabi.newpipe.util.StreamTypeUtil
 abstract class StreamDAO : BasicDAO<StreamEntity> {
     data class DownloadTitle(val url: String, val title: String)
 
+    @Query("SELECT * FROM streams WHERE url = :url")
+    abstract fun downloadOwners(url: String): List<StreamEntity>
+
     @Query("SELECT url, title FROM streams")
     abstract fun downloadTitles(): List<DownloadTitle>
 

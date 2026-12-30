@@ -441,6 +441,7 @@ public final class PopupPlayerUi extends VideoPlayerUi {
 
     @Override
     protected void onPlaybackSpeedClicked() {
+        buildPlaybackSpeedMenu();
         playbackSpeedPopupMenu.show();
         isSomePopupMenuVisible = true;
     }

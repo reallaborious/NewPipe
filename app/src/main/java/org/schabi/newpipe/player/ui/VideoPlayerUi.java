@@ -74,6 +74,7 @@ import org.schabi.newpipe.ktx.AnimationType;
 import org.schabi.newpipe.player.Player;
 import org.schabi.newpipe.player.gesture.BasePlayerGestureListener;
 import org.schabi.newpipe.player.gesture.DisplayPortion;
+import org.schabi.newpipe.player.helper.ChannelSpeedSession;
 import org.schabi.newpipe.player.helper.PlayerHelper;
 import org.schabi.newpipe.player.mediaitem.MediaItemTag;
 import org.schabi.newpipe.player.playback.SurfaceHolderCallback;
@@ -1211,7 +1212,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         audioTrackPopupMenu.setOnDismissListener(this);
     }
 
-    private void buildPlaybackSpeedMenu() {
+    protected void buildPlaybackSpeedMenu() {
         if (playbackSpeedPopupMenu == null) {
             return;
         }
@@ -1220,6 +1221,18 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         for (int i = 0; i < PLAYBACK_SPEEDS.length; i++) {
             playbackSpeedPopupMenu.getMenu().add(POPUP_MENU_ID_PLAYBACK_SPEED, i, Menu.NONE,
                     formatSpeed(PLAYBACK_SPEEDS[i]));
+        }
+        final ChannelSpeedSession session = new ChannelSpeedSession(player);
+        if (session.getLabel() != null) {
+            playbackSpeedPopupMenu.getMenu().add(POPUP_MENU_ID_PLAYBACK_SPEED,
+                    PLAYBACK_SPEEDS.length, Menu.NONE,
+                    context.getString(R.string.channel_speed_save, session.getLabel()))
+                    .setCheckable(true)
+                    .setChecked(session.getHasOverride())
+                    .setOnMenuItemClickListener(item -> {
+                        session.toggle();
+                        return true;
+                    });
         }
         binding.playbackSpeed.setText(formatSpeed(player.getPlaybackSpeed()));
         playbackSpeedPopupMenu.setOnMenuItemClickListener(this);
@@ -1343,6 +1356,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
             return true;
         } else if (menuItem.getGroupId() == POPUP_MENU_ID_PLAYBACK_SPEED) {
             final int speedIndex = menuItem.getItemId();
+            if (speedIndex >= PLAYBACK_SPEEDS.length) {
+                return true;
+            }
             final float speed = PLAYBACK_SPEEDS[speedIndex];
 
             player.setPlaybackSpeed(speed);

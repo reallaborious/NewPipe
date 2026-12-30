@@ -84,3 +84,31 @@ and a controlled HTTPS endpoint running on the CI runner. Its test certificate i
 by instrumentation only. The server records the media requested after tapping each control.
 A separate cached test uses an unusable video URL. These checks cannot establish live
 YouTube availability or Samsung-specific storage access.
+
+## Per-channel playback speed
+
+The channel-speed branch uses the full NewPipe Plus 3 app from dev. Its test
+version is **0.29.3-plus.2-rc.3**, code **1020**. The existing display name
+and package are unchanged. The emulator uses a disposable signing key. Do not
+install a test binary over Plus 3. No update is published by this branch.
+
+1. Start playback. Tap the speed in the video controls or in the audio queue.
+2. Adjust the tempo and select **Remember speed for …**. Tap **OK**. With no
+   saved speed and the box unchecked, OK updates the usual global speed.
+   Cancel discards the preview. Clear a previously checked box and tap OK to
+   return this channel to the global speed. Pitch and silence skipping retain
+   their original global scope.
+3. Open **Settings → Video and audio → Per-channel playback speed**. The page
+   shows the global default, channel names, service, channel URLs and speeds.
+   Tap a channel to enter a new speed (0.10 to 3.00) or remove its override.
+4. Queue two different channels and a second recording from the first.
+   Check that the speed follows the current recording in both playback modes.
+   Repeat after closing the app and in airplane mode with downloaded copies.
+
+Settings are local to this installation. A channel key combines the service ID
+with its extractor channel URL, ignoring a trailing slash. A PeerTube video
+channel takes priority over the wider account where available. The name is
+only a label. The app uses saved playlist metadata or a download association
+when offline. A file without an identifiable channel uses the global default.
+A changed channel URL can require a new setting. Opening the speed dialog
+and then advancing the queue cannot apply an old edit to the new recording.
