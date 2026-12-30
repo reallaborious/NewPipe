@@ -179,6 +179,16 @@ class FullAppTest {
     @Test
     fun originalBackground() = network("background-case", R.id.detail_controls_background)
 
+    private fun withMissions(action: (FinishedMissionStore) -> Unit) {
+        // SQLiteOpenHelper does not implement AutoCloseable on API 28.
+        val store = FinishedMissionStore(context)
+        try {
+            action(store)
+        } finally {
+            store.close()
+        }
+    }
+
     private fun network(id: String, control: Int) {
         // Only this instrumentation process trusts the ephemeral fixture certificate.
         val cert = instrumentation.context.assets.open("fixture.crt").use {
@@ -218,7 +228,7 @@ class FullAppTest {
             val file = File(context.cacheDir, "$id.mp4")
             check(file.createNewFile())
             instrumentation.context.assets.open("offline.mp4").use { input -> file.outputStream().use { input.copyTo(it) } }
-            FinishedMissionStore(context).use { missions ->
+            withMissions { missions ->
                 missions.writableDatabase.execSQL(
                     "INSERT INTO finished_missions(path,url,bytes_downloaded,timestamp,kind) VALUES (?,?,?,?,?)",
                     arrayOf<Any>(Uri.fromFile(file).toString(), url, file.length(), 77L, "v")
@@ -311,7 +321,7 @@ class FullAppTest {
             }
         } finally {
             if (recorded != null) {
-                FinishedMissionStore(context).use { missions ->
+                withMissions { missions ->
                     missions.writableDatabase.delete("finished_missions", "url = ? AND timestamp = 77", arrayOf(url))
                 }
                 recorded.delete()
