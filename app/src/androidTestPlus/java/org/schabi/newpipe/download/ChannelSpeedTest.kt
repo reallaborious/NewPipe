@@ -4,6 +4,8 @@ package org.schabi.newpipe.download
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.os.Bundle
+import android.os.Parcel
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
@@ -260,12 +262,32 @@ class ChannelSpeedTest {
         }
     }
 
+    private fun verifySavedState(url: String) {
+        runner.runOnMainSync {
+            val stream = holder.player.get().currentStreamInfo.get() as DownloadPlayback.LocalInfo
+            val state = Bundle().apply { putSerializable("stream", stream) }
+            val parcel = Parcel.obtain()
+            try {
+                parcel.writeBundle(state)
+                parcel.setDataPosition(0)
+                val restored = requireNotNull(parcel.readBundle(stream.javaClass.classLoader))
+                    .getSerializable("stream") as DownloadPlayback.LocalInfo
+                assertEquals(url, restored.channel?.url)
+                assertEquals(stream.location, restored.location)
+            } finally {
+                parcel.recycle()
+            }
+        }
+    }
+
     @Test
     fun audioQueueOffline() {
         saved(mapOf(a to 1.75f))
         playlist("restarted", true, listOf(a, b)) {
             playing(0, 1.75f, true)
+            verifySavedState(a)
             playing(1, 1.1f, true)
+            verifySavedState(b)
         }
     }
 }

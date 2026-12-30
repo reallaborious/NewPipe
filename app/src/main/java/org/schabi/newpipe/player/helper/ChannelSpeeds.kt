@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import androidx.preference.PreferenceManager
 import com.google.android.exoplayer2.PlaybackParameters
+import java.io.Serializable
 import org.json.JSONObject
 import org.schabi.newpipe.NewPipeDatabase
 import org.schabi.newpipe.R
@@ -19,7 +20,8 @@ object ChannelSpeeds {
     private const val PREFIX = "channel_speed_v1:"
     private const val DOWNLOADS = "download_channel_info"
 
-    data class Channel(val service: Int, val url: String, val name: String) {
+    // LocalInfo travels through the same saved-state Bundle as other StreamInfo items.
+    data class Channel(val service: Int, val url: String, val name: String) : Serializable {
         val key: String get() = "$PREFIX$service:$url"
     }
 
