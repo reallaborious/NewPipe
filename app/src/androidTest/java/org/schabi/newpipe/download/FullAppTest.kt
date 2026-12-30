@@ -188,9 +188,6 @@ class FullAppTest {
         val folder = File(Environment.getExternalStorageDirectory(), relativePath)
         check(folder.isDirectory || folder.mkdirs())
         val file = File(folder, "Renamed fixture.opus")
-        val deniedFolderPath = "Download/NewPipe-Unapproved"
-        val deniedFolder = File(Environment.getExternalStorageDirectory(), deniedFolderPath)
-        val deniedFile = File(deniedFolder, file.name)
         instrumentation.context.assets.open("tone.opus").use { input -> file.outputStream().use { input.copyTo(it) } }
         val authority = "com.android.externalstorage.documents"
         val tree = DocumentsContract.buildTreeDocumentUri(authority, "primary:$relativePath")
@@ -300,30 +297,6 @@ class FullAppTest {
                 capture("saf-audio")
                 scenario.onActivity { holder.stopService() }
             }
-            // Simulate restoring a saved path from another installation. The
-            // sibling directory exists but was never granted to this app.
-            check(deniedFolder.isDirectory || deniedFolder.mkdirs())
-            file.copyTo(deniedFile, overwrite = true)
-            val deniedTree = DocumentsContract.buildTreeDocumentUri(authority, "primary:$deniedFolderPath")
-            val deniedUri = DocumentsContract.buildDocumentUriUsingTree(deniedTree, "primary:$deniedFolderPath/${deniedFile.name}")
-            check(runCatching { resolver.openInputStream(deniedUri)?.close() }.exceptionOrNull() is SecurityException)
-            prefs.edit().putString(key, deniedTree.toString()).apply()
-            withMissions { missions ->
-                missions.writableDatabase.execSQL("UPDATE finished_missions SET path = ? WHERE timestamp = 78", arrayOf(deniedUri.toString()))
-            }
-            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                lateinit var activity: MainActivity
-                scenario.onActivity {
-                    activity = it
-                    NavigationHelper.openLocalPlaylistFragment(it.supportFragmentManager, uid, playlistName)
-                }
-                tapPlaylistRow(activity, title)
-                await("An ungranted SAF folder must display the storage error") {
-                    val error = activity.findViewById<TextView>(R.id.error_message_view)
-                    error?.isShown == true && error.text.toString() == context.getString(R.string.local_unreadable)
-                }
-                assertTrue(!holder.isPlaying)
-            }
         } finally {
             withMissions { missions ->
                 missions.writableDatabase.delete("finished_missions", "timestamp = 78", null)
@@ -331,10 +304,11 @@ class FullAppTest {
             prefs.edit().putString(key, previousFolder).apply()
             file.delete()
             folder.delete()
-            deniedFile.delete()
-            deniedFolder.delete()
         }
     }
+
+    @Test
+    fun ungrantedSafOffline() = network("ungranted-case", 0)
 
     private fun withMissions(action: (FinishedMissionStore) -> Unit) {
         // SQLiteOpenHelper does not implement AutoCloseable on API 28.
@@ -375,7 +349,25 @@ class FullAppTest {
         } else {
             null
         }
-        val offline = id == "offline-case" || id == "absent-case"
+        val ungranted = id == "ungranted-case"
+        val offline = ungranted || id == "offline-case" || id == "absent-case"
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val audioKey = context.getString(R.string.download_path_audio_key)
+        val previousFolder = prefs.getString(audioKey, null)
+        val ungrantedFolder = if (ungranted) {
+            val relative = "Download/NewPipe-Unapproved"
+            val folder = File(Environment.getExternalStorageDirectory(), relative)
+            check(folder.isDirectory || folder.mkdirs())
+            val file = File(folder, "$title.opus")
+            instrumentation.context.assets.open("tone.opus").use { input -> file.outputStream().use { input.copyTo(it) } }
+            val tree = DocumentsContract.buildTreeDocumentUri("com.android.externalstorage.documents", "primary:$relative")
+            val uri = DocumentsContract.buildDocumentUriUsingTree(tree, "primary:$relative/${file.name}")
+            check(runCatching { context.contentResolver.openInputStream(uri)?.close() }.exceptionOrNull() is SecurityException)
+            prefs.edit().putString(audioKey, tree.toString()).apply()
+            folder
+        } else {
+            null
+        }
         val connectivity = context.getSystemService(ConnectivityManager::class.java)!!
         await("Unexpected network state for $id") {
             val airplane = Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
@@ -429,7 +421,7 @@ class FullAppTest {
                 }
                 tapPlaylistRow(activity, title)
                 if (offline || id == "unreadable-case") {
-                    val message = context.getString(if (offline) R.string.local_offline else R.string.local_unreadable)
+                    val message = context.getString(if (ungranted || !offline) R.string.local_unreadable else R.string.local_offline)
                     await("Expected visible error: $message") {
                         val views = ArrayList<View>()
                         activity.window.decorView.findViewsWithText(views, message, View.FIND_VIEWS_WITH_TEXT)
@@ -483,6 +475,11 @@ class FullAppTest {
                     missions.writableDatabase.delete("finished_missions", "url = ? AND timestamp = 77", arrayOf(url))
                 }
                 recorded.delete()
+            }
+            if (ungrantedFolder != null) {
+                File(ungrantedFolder, "$title.opus").delete()
+                ungrantedFolder.delete()
+                prefs.edit().putString(audioKey, previousFolder).apply()
             }
             local?.delete()
             NewPipe.init(downloader)
