@@ -1010,6 +1010,11 @@ public class RouterActivity extends AppCompatActivity {
                         return;
                     }
                     playQueue = new SinglePlayQueue((StreamInfo) info);
+                    if (DownloadPlayback.isLocalAudio((StreamInfo) info)
+                            && !choice.playerChoice.equals(getString(R.string.enqueue_key))) {
+                        NavigationHelper.playAudioOnly(this, playQueue);
+                        return;
+                    }
                 } else if (info instanceof ChannelInfo) {
                     final Optional<ListLinkHandler> playableTab = ((ChannelInfo) info).getTabs()
                             .stream()

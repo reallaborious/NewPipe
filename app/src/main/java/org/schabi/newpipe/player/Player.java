@@ -1611,9 +1611,15 @@ public final class Player implements PlaybackListener, Listener {
             case ERROR_CODE_IO_NETWORK_CONNECTION_FAILED:
             case ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT:
             case ERROR_CODE_UNSPECIFIED:
-                // Reload playback on unexpected errors:
-                setRecovery();
-                reloadPlayQueueManager();
+                if (getCurrentStreamInfo().map(DownloadPlayback::isLocal).orElse(false)) {
+                    // Retrying a local I/O failure cannot reconnect to a server.
+                    if (playQueue != null) {
+                        playQueue.error();
+                    }
+                } else {
+                    setRecovery();
+                    reloadPlayQueueManager();
+                }
                 break;
             default:
                 // API, remote and renderer errors belong here:

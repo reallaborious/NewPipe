@@ -182,7 +182,7 @@ public class FinishedMissionStore extends SQLiteOpenHelper {
     /** Newest completed media files first. The caller owns the cursor. */
     public Cursor completedMedia() {
         return getReadableDatabase().query(FINISHED_TABLE_NAME,
-                new String[]{KEY_SOURCE, KEY_PATH}, KEY_KIND + " != ?", new String[]{"s"},
+                new String[]{KEY_SOURCE, KEY_PATH, KEY_KIND}, KEY_KIND + " != ?", new String[]{"s"},
                 null, null, KEY_TIMESTAMP + " DESC, rowid DESC");
     }
 

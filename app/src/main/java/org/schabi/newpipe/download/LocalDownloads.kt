@@ -137,18 +137,20 @@ internal class LocalDownloads(private val context: Context) {
         val direct = localUri(url)
         val id = youtubeId(url)
         fun same(source: String) = source == url || (id != null && youtubeId(source) == id)
-        val candidates = linkedSetOf<Uri>()
+        val candidates = linkedMapOf<Uri, Boolean>()
         val claimed = hashSetOf<Uri>()
         var failure: Exception? = null
         if (direct != null) {
-            candidates.add(direct)
+            candidates[direct] = false
         } else {
             val store = FinishedMissionStore(context)
             try {
                 store.completedMedia().use { rows ->
                     while (rows.moveToNext()) {
                         val uri = localUri(rows.getString(1)) ?: continue
-                        if (claimed.add(uri) && same(rows.getString(0))) candidates.add(uri)
+                        if (claimed.add(uri) && same(rows.getString(0))) {
+                            candidates[uri] = rows.getString(2) == "a"
+                        }
                     }
                 }
             } finally {
@@ -157,19 +159,19 @@ internal class LocalDownloads(private val context: Context) {
         }
         val label = title?.takeIf { it.isNotBlank() && it != url }
             ?: streams.getStream(service.toLong(), url).blockingFirst().firstOrNull()?.title
-        fun inspect(uri: Uri): DownloadPlayback.LocalInfo? = try {
+        fun inspect(uri: Uri, audioDownload: Boolean = false): DownloadPlayback.LocalInfo? = try {
             if (uri.scheme == "file" && !present(uri)) {
                 null
             } else {
-                DownloadPlayback.inspect(context, service, url, label ?: uri.lastPathSegment ?: url, uri)
+                DownloadPlayback.inspect(context, service, url, label ?: uri.lastPathSegment ?: url, uri, audioDownload)
             }
         } catch (error: Exception) {
             // Try opening first. Some providers support reading but not querying.
             if (error is SecurityException || runCatching { present(uri) }.getOrDefault(true)) failure = error
             null
         }
-        for (uri in candidates) {
-            inspect(uri)?.let { return it }
+        for ((uri, audioDownload) in candidates) {
+            inspect(uri, audioDownload)?.let { return it }
         }
         if (direct == null) {
             val base = label?.let { stem(it) }?.takeIf { it.isNotBlank() && '/' !in it }

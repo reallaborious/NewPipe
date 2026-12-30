@@ -104,8 +104,8 @@ configure<ApplicationExtension> {
             isShrinkResources = false
             isMinifyEnabled = false
             isDebuggable = false
-            applicationIdSuffix = ".plus2"
-            resValue("string", "app_name", "NewPipe Plus 2")
+            applicationIdSuffix = ".plus3"
+            resValue("string", "app_name", "NewPipe Plus 3")
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
         }

@@ -38,7 +38,7 @@ object DownloadPlayback {
         }
     }
 
-    internal fun inspect(context: Context, service: Int, url: String, title: String, uri: Uri): LocalInfo {
+    internal fun inspect(context: Context, service: Int, url: String, title: String, uri: Uri, audioDownload: Boolean): LocalInfo {
         var audio = false
         var video = false
         var seconds = -1L
@@ -59,11 +59,13 @@ object DownloadPlayback {
         } finally {
             reader.release()
         }
+        // Check whether the same URI that the player will open is actually readable.
+        // MediaExtractor may open a URI via a provider-specific alternate path.
+        val first = context.contentResolver.openInputStream(uri)?.use { it.read() }
+        if (first == null || first < 0) throw IOException("Empty download")
         if (!audio && !video) {
-            val first = context.contentResolver.openInputStream(uri)?.use { it.read() }
-            if (first == null || first < 0) throw IOException("Empty download")
             val suffix = uri.lastPathSegment.orEmpty().substringAfterLast('.').lowercase()
-            video = suffix !in setOf("m4a", "opus", "ogg", "mp3", "weba", "aac", "flac", "wav", "m4b") &&
+            video = !audioDownload && suffix !in setOf("m4a", "opus", "ogg", "mp3", "weba", "aac", "flac", "wav", "m4b") &&
                 context.contentResolver.getType(uri)?.startsWith("audio/") != true
         }
         return LocalInfo(service, url, title, uri.toString(), seconds, video)
@@ -71,6 +73,9 @@ object DownloadPlayback {
 
     @JvmStatic
     fun isLocal(info: StreamInfo?): Boolean = info is LocalInfo
+
+    @JvmStatic
+    fun isLocalAudio(info: StreamInfo?): Boolean = info is LocalInfo && info.streamType == StreamType.AUDIO_STREAM
 
     @JvmStatic
     fun playbackUri(info: StreamInfo): String = (info as? LocalInfo)?.location ?: info.url

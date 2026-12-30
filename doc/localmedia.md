@@ -1,8 +1,8 @@
-# NewPipe Plus 2 on Android 9
+# NewPipe Plus 3 on Android 9
 
 This unofficial build uses TeamNewPipe's v0.29.3 release source (8e15d04e), the regular NewPipe application, and package
-`org.schabi.newpipe.plus2`. A GitHub-hosted debug key is ephemeral.
-Keep your existing installations. Plus 2 installs alongside NewPipe and the earlier Plus build. This build cannot update a differently signed APK
+`org.schabi.newpipe.plus3`. A GitHub-hosted debug key is ephemeral.
+Keep your existing installations. Plus 3 installs alongside NewPipe and the earlier Plus builds. This build cannot update a differently signed APK
 or read its private database. You can use an existing NewPipe export with a fresh
 installation. Importing a backup can overwrite the receiving app's data. Shared
 media files stay where they are. No linking or playlist conversion is required.

@@ -270,6 +270,7 @@ public final class VideoDetailFragment
         if (playAfterConnect
                 || (currentInfo != null
                 && isAutoplayEnabled()
+                && !DownloadPlayback.isLocalAudio(currentInfo)
                 && playerUi.isEmpty())) {
             autoPlayEnabled = true; // forcefully start playing
             openVideoPlayerAutoFullscreen();
@@ -1130,6 +1131,16 @@ public final class VideoDetailFragment
      *                                       in landscape and screen orientation is locked
      */
     public void openVideoPlayer(final boolean directlyFullscreenIfApplicable) {
+        if (DownloadPlayback.isLocalAudio(currentInfo)) {
+            final PlayQueue queue = setupPlayQueueForIntent(false);
+            // Mixed queues use the main player's audio renderer for this item so
+            // the following video can still display without replacing the queue.
+            if (queue.isComplete() && queue.size() == 1) {
+                toggleFullscreenIfInFullscreenMode();
+                replaceQueueIfUserConfirms(() -> NavigationHelper.playAudioOnly(activity, queue));
+                return;
+            }
+        }
         if (directlyFullscreenIfApplicable
                 && !DeviceUtils.isLandscape(requireContext())
                 && PlayerHelper.globalScreenOrientationLocked(requireContext())) {

@@ -5,4 +5,6 @@
     <string name="play_audio_only">Только аудио</string>
     <string name="local_playing_audio">Скачанное аудио</string>
     <string name="local_playing_video">Скачанное видео</string>
+    <string name="local_unreadable">Нет доступа к файлу или папке. Проверьте разрешение на доступ к хранилищу и SD-карту. Если нужно, заново выберите папку в разделе «Настройки → Скачать».</string>
+    <string name="local_offline">Локальная копия не найдена. Подключитесь к интернету, чтобы воспроизвести запись.</string>
 </resources>

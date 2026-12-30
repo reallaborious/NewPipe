@@ -1,4 +1,4 @@
-name: NewPipe Plus 2
+name: NewPipe Plus 3
 on:
   push:
     branches: [fullpipe]
@@ -23,9 +23,11 @@ jobs:
           openssl req -newkey rsa:2048 -nodes -x509 -days 2 -subj "/CN=127.0.0.1" \
             -addext "subjectAltName=IP:127.0.0.1" -keyout "$RUNNER_TEMP/fixture.key" \
             -out app/src/androidTest/assets/fixture.crt
+      - name: Create an Opus fixture from the synthetic test tone
+        run: ffmpeg -nostdin -loglevel error -i app/src/androidTest/assets/tone.m4a -c:a libopus app/src/androidTest/assets/tone.opus
       - name: Build, sign and test the full app
         run: ./gradlew :app:assemblePlus :app:assemblePlusAndroidTest :app:testPlusUnitTest :app:runCheckstyle :app:runKtlint -DtestPlus -DskipFormatKtlint
-      - name: Verify the NewPipe Plus 2 APK
+      - name: Verify the NewPipe Plus 3 APK
         run: |
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           "$signer" verify --verbose --print-certs app/build/outputs/apk/plus/app-plus.apk
@@ -83,5 +85,5 @@ jobs:
           fi
           gh release create "$tag" dist/NewPipe.apk dist/NewPipe.apk.sha256 checks/instrumentation.txt checks/evidence/*.png \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "NewPipe Plus 2 (${GITHUB_SHA::12})" \
-            --notes "Unofficial NewPipe Plus 2 based on TeamNewPipe v0.29.3. Installs alongside both NewPipe and the first Plus build. Deleted files can stream when online. Use the Play audio only row above Background or long-press a playlist item. Grant Storage permission on Android 9. Built and signed on a standard GitHub-hosted runner. See doc/localmedia.md at commit $GITHUB_SHA."
+            --title "NewPipe Plus 3 (${GITHUB_SHA::12})" \
+            --notes "Unofficial NewPipe Plus 3 based on TeamNewPipe v0.29.3. Installs alongside previously installed NewPipe builds. Deleted files can stream when online. Use the Play audio only row above Background or long-press a playlist item. Grant Storage permission on Android 9. Built and signed on a standard GitHub-hosted runner. See doc/localmedia.md at commit $GITHUB_SHA."

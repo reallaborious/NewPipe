@@ -2,6 +2,7 @@
 package org.schabi.newpipe.download
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.ConnectivityManager
@@ -9,6 +10,7 @@ import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.provider.DocumentsContract
 import android.provider.Settings
 import android.system.Os
 import android.view.View
@@ -179,6 +181,129 @@ class FullAppTest {
     @Test
     fun originalBackground() = network("background-case", R.id.detail_controls_background)
 
+    @Test
+    fun safAudioOffline() {
+        val title = "SAF offline audio"
+        val relativePath = "Download/NewPipe-SAF"
+        val folder = File(Environment.getExternalStorageDirectory(), relativePath)
+        check(folder.isDirectory || folder.mkdirs())
+        val file = File(folder, "Renamed fixture.opus")
+        instrumentation.context.assets.open("tone.opus").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val authority = "com.android.externalstorage.documents"
+        val tree = DocumentsContract.buildTreeDocumentUri(authority, "primary:$relativePath")
+        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, "primary:$relativePath/${file.name}")
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val key = context.getString(R.string.download_path_audio_key)
+        val previousFolder = prefs.getString(key, null)
+        prefs.edit()
+            .putBoolean(context.getString(R.string.storage_use_saf), true)
+            .putBoolean(context.getString(R.string.downloads_storage_ask), false)
+            .putString(key, tree.toString()).apply()
+        val resolver = context.contentResolver
+        val network = context.getSystemService(ConnectivityManager::class.java)!!
+        await("Airplane mode with no active network") {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1 &&
+                network.activeNetwork == null
+        }
+        try {
+            ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+                lateinit var activity: SettingsActivity
+                scenario.onActivity { activity = it }
+                fun tapLabel(label: Int) {
+                    val text = activity.getString(label)
+                    tapVisible(text) {
+                        val views = ArrayList<View>()
+                        activity.window.decorView.findViewsWithText(views, text, View.FIND_VIEWS_WITH_TEXT)
+                        views.filterIsInstance<TextView>().firstOrNull { it.text.toString() == text }
+                    }
+                }
+                tapLabel(R.string.settings_category_downloads_title)
+                tapLabel(R.string.download_path_audio_title)
+                val automation = instrumentation.uiAutomation
+                val deadline = SystemClock.elapsedRealtime() + 15000
+                var selectionTapped = false
+                while (SystemClock.elapsedRealtime() < deadline) {
+                    if (resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }) break
+                    val root = automation.rootInActiveWindow
+                    if (root?.packageName?.toString()?.endsWith(".documentsui") == true) {
+                        val label = if (selectionTapped) "ALLOW" else "SELECT"
+                        val button = root.findAccessibilityNodeInfosByText(label).firstOrNull {
+                            it.isVisibleToUser && it.isEnabled && it.text?.toString()?.equals(label, true) == true
+                        }
+                        if (button != null) {
+                            val bounds = Rect().also { button.getBoundsInScreen(it) }
+                            val command = "input tap ${bounds.centerX()} ${bounds.centerY()}"
+                            ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
+                            selectionTapped = true
+                        }
+                    }
+                    SystemClock.sleep(350)
+                }
+                assertTrue(
+                    "Android picker did not grant the selected folder: ${resolver.persistedUriPermissions}",
+                    resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }
+                )
+            }
+
+            val url = "https://127.0.0.1:18443/videos/watch/saf-audio"
+            withMissions { missions ->
+                missions.writableDatabase.execSQL(
+                    "INSERT INTO finished_missions(path,url,bytes_downloaded,timestamp,kind) VALUES (?,?,?,?,?)",
+                    arrayOf<Any>(uri.toString(), url, file.length(), 78L, "a")
+                )
+            }
+            val playlists = LocalPlaylistManager(NewPipeDatabase.getInstance(context))
+            val row = StreamEntity(
+                serviceId = ServiceList.PeerTube.serviceId,
+                url = url,
+                title = title,
+                streamType = StreamType.VIDEO_STREAM,
+                duration = 12,
+                uploader = "Test channel"
+            )
+            playlists.createPlaylist(title, listOf(row)).blockingGet()
+            val uid = playlists.getPlaylists().blockingFirst().single { it.orderingName == title }.uid
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                lateinit var activity: MainActivity
+                scenario.onActivity {
+                    activity = it
+                    NavigationHelper.openLocalPlaylistFragment(it.supportFragmentManager, uid, title)
+                }
+                tapPlaylistRow(activity, title)
+                await("Built-in audio player must decode the downloaded SAF Opus file") {
+                    val player = holder.player.orElse(null) ?: return@await false
+                    val engine = player.exoPlayer ?: return@await false
+                    player.audioPlayerSelected() && engine.isPlaying &&
+                        engine.currentMediaItem?.localConfiguration?.uri == uri &&
+                        engine.videoFormat == null && (engine.audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
+                }
+                capture("saf-audio")
+                scenario.onActivity { holder.stopService() }
+            }
+            resolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                lateinit var activity: MainActivity
+                scenario.onActivity {
+                    activity = it
+                    NavigationHelper.openLocalPlaylistFragment(it.supportFragmentManager, uid, title)
+                }
+                tapPlaylistRow(activity, title)
+                await("A revoked SAF grant must display the storage error") {
+                    val error = activity.findViewById<TextView>(R.id.error_message_view)
+                    error?.isShown == true && error.text.toString() == context.getString(R.string.local_unreadable)
+                }
+                assertTrue(!holder.isPlaying)
+            }
+        } finally {
+            withMissions { missions ->
+                missions.writableDatabase.delete("finished_missions", "timestamp = 78", null)
+            }
+            prefs.edit().putString(key, previousFolder).apply()
+            file.delete()
+            folder.delete()
+        }
+    }
+
     private fun withMissions(action: (FinishedMissionStore) -> Unit) {
         // SQLiteOpenHelper does not implement AutoCloseable on API 28.
         val store = FinishedMissionStore(context)
@@ -284,8 +409,9 @@ class FullAppTest {
                 }
                 if (local != null) {
                     await("A matching audio file must play directly from the online playlist row") {
-                        val engine = holder.player.orElse(null)?.exoPlayer ?: return@await false
-                        engine.isPlaying && engine.currentMediaItem?.localConfiguration?.uri == Uri.fromFile(local) &&
+                        val player = holder.player.orElse(null) ?: return@await false
+                        val engine = player.exoPlayer ?: return@await false
+                        player.audioPlayerSelected() && engine.isPlaying && engine.currentMediaItem?.localConfiguration?.uri == Uri.fromFile(local) &&
                             engine.videoFormat == null && (engine.audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
                     }
                     capture("local-audio")

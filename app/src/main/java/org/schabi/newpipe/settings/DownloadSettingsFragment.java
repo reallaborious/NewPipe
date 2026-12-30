@@ -179,9 +179,9 @@ public class DownloadSettingsFragment extends BasePreferenceFragment {
             updatePreferencesSummary();
             return true;
         } else if (key.equals(downloadPathVideoPreference)) {
-            launchDirectoryPicker(requestDownloadVideoPathLauncher);
+            launchDirectoryPicker(requestDownloadVideoPathLauncher, downloadPathVideoPreference);
         } else if (key.equals(downloadPathAudioPreference)) {
-            launchDirectoryPicker(requestDownloadAudioPathLauncher);
+            launchDirectoryPicker(requestDownloadAudioPathLauncher, downloadPathAudioPreference);
         } else {
             return super.onPreferenceTreeClick(preference);
         }
@@ -189,13 +189,18 @@ public class DownloadSettingsFragment extends BasePreferenceFragment {
         return true;
     }
 
-    private void launchDirectoryPicker(final ActivityResultLauncher<Intent> launcher) {
-        NoFileManagerSafeGuard.launchSafe(
-                launcher,
-                StoredDirectoryHelper.getPicker(ctx),
-                TAG,
-                ctx
-        );
+    private void launchDirectoryPicker(final ActivityResultLauncher<Intent> launcher,
+                                       final String preferenceKey) {
+        final Intent picker = StoredDirectoryHelper.getPicker(ctx);
+        final Uri current = Uri.parse(defaultPreferences.getString(preferenceKey, ""));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && Intent.ACTION_OPEN_DOCUMENT_TREE.equals(picker.getAction())
+                && android.provider.DocumentsContract.isTreeUri(current)) {
+            picker.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                    android.provider.DocumentsContract.buildDocumentUriUsingTree(current,
+                            android.provider.DocumentsContract.getTreeDocumentId(current)));
+        }
+        NoFileManagerSafeGuard.launchSafe(launcher, picker, TAG, ctx);
     }
 
     private void requestDownloadVideoPathResult(final ActivityResult result) {
