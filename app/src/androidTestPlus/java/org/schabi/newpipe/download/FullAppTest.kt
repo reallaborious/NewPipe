@@ -245,7 +245,7 @@ class FullAppTest {
                 )
             }
 
-            val url = "https://127.0.0.1:18443/videos/watch/saf-audio"
+            val url = "https://127.0.0.1/videos/watch/saf-audio"
             withMissions { missions ->
                 missions.writableDatabase.execSQL(
                     "INSERT INTO finished_missions(path,url,bytes_downloaded,timestamp,kind) VALUES (?,?,?,?,?)",
@@ -335,7 +335,7 @@ class FullAppTest {
         ssl.init(null, trust.trustManagers, null)
         val previous = HttpsURLConnection.getDefaultSSLSocketFactory()
         val downloader = NewPipe.getDownloader()
-        val url = "https://127.0.0.1:18443/videos/watch/$id"
+        val url = "https://127.0.0.1/videos/watch/$id"
         val title = if (id == "local-case") "Existing recording" else "Test recording"
         val local = if (id == "local-case") {
             val dir = File(Environment.getExternalStorageDirectory(), "Music/NewPipe")
@@ -412,7 +412,19 @@ class FullAppTest {
             .putBoolean(context.getString(R.string.show_comments_key), false).apply()
         try {
             HttpsURLConnection.setDefaultSSLSocketFactory(ssl.socketFactory)
-            NewPipe.init(DownloaderImpl.init(OkHttpClient.Builder().sslSocketFactory(ssl.socketFactory, manager)))
+            // PeerTube links require the standard HTTPS port. Route only the test host
+            // to adb reverse after the real extractor has parsed the URL.
+            val builder = OkHttpClient.Builder().sslSocketFactory(ssl.socketFactory, manager)
+                .addInterceptor { chain ->
+                    val request = chain.request()
+                    if (request.url.host == "127.0.0.1" && request.url.port == 443) {
+                        val forwarded = request.url.newBuilder().port(18443).build()
+                        chain.proceed(request.newBuilder().url(forwarded).build())
+                    } else {
+                        chain.proceed(request)
+                    }
+                }
+            NewPipe.init(DownloaderImpl.init(builder))
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 lateinit var activity: MainActivity
                 scenario.onActivity {
