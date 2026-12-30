@@ -15,6 +15,22 @@ if ! adb shell pidof "$package"; then
     exit 1
 fi
 echo "Standalone API 28 startup passed" | tee instrumentation.txt
+# Acknowledge upstream's first-run notice like a user would. Do not let
+# programmatic view clicks pass while a dialog covers the activity.
+adb shell uiautomator dump /sdcard/start.xml
+adb exec-out cat /sdcard/start.xml > start.xml
+python3 - <<'PYTHON'
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+
+root = ET.parse("start.xml")
+if root.find(".//node[@text='Keep Android Open']") is not None:
+    button = root.find(".//node[@text='OK']")
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", button.attrib["bounds"]))
+    subprocess.run(["adb", "shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2)], check=True)
+PYTHON
+sleep 2
 adb shell am force-stop "$package"
 adb reverse tcp:18443 tcp:18443
 python3 doc/fixture_server.py app/src/androidTest/assets/fixture.crt "$RUNNER_TEMP/fixture.key" >requests.txt 2>&1 &

@@ -124,13 +124,7 @@ class PlaylistMediaTest {
                     activity = it
                     NavigationHelper.openLocalPlaylistFragment(it.supportFragmentManager, uid, stamp)
                 }
-                await("Playlist row not found") {
-                    val views = ArrayList<View>()
-                    activity.window.decorView.findViewsWithText(views, title, View.FIND_VIEWS_WITH_TEXT)
-                    var target: View? = views.filterIsInstance<TextView>().firstOrNull { it.isShown && it.text.toString() == title }
-                    while (target != null && !target.isClickable) target = target.parent as? View
-                    target?.performClick() == true
-                }
+                tapPlaylistRow(activity, title)
                 fun playing(file: File, index: Int, position: Long): Boolean {
                     val player = holder.player.orElse(null) ?: return false
                     val engine = player.exoPlayer ?: return false

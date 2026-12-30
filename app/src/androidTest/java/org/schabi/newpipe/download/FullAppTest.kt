@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.schabi.newpipe.download
 
+import android.app.Activity
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
 import android.widget.TextView
@@ -38,6 +41,36 @@ import org.schabi.newpipe.settings.SettingsActivity
 import org.schabi.newpipe.settings.tabs.Tab
 import org.schabi.newpipe.settings.tabs.TabsManager
 import org.schabi.newpipe.util.NavigationHelper
+
+/** Use Android's input dispatcher, so covered or off-screen targets cannot pass. */
+internal fun tapVisible(description: String, target: () -> View?) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val deadline = SystemClock.elapsedRealtime() + 15000
+    var previous = Rect()
+    while (SystemClock.elapsedRealtime() < deadline) {
+        val bounds = Rect()
+        instrumentation.runOnMainSync {
+            target()?.takeIf { it.isShown && it.hasWindowFocus() }?.getGlobalVisibleRect(bounds)
+        }
+        if (bounds.height() > 8 && bounds.width() > 8 && bounds == previous) {
+            val command = "input tap ${bounds.centerX()} ${bounds.centerY()}"
+            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+            println("Tapped visible $description at $bounds")
+            return
+        }
+        previous = bounds
+        SystemClock.sleep(200)
+    }
+    throw AssertionError("Not visible: $description")
+}
+
+internal fun tapPlaylistRow(activity: Activity, title: String) {
+    tapVisible("playlist row $title") {
+        val views = ArrayList<View>()
+        activity.window.decorView.findViewsWithText(views, title, View.FIND_VIEWS_WITH_TEXT)
+        views.filterIsInstance<TextView>().firstOrNull { it.isShown && it.text.toString() == title }
+    }
+}
 
 class FullAppTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -90,6 +123,7 @@ class FullAppTest {
                     assertTrue(label, row?.performClick() ?: (menu as MenuBuilder).performItemAction(item, 0))
                 }
             }
+            await("Unobstructed app drawer") { nav.hasWindowFocus() && nav.isShown }
             capture("drawer")
             select(R.string.tab_subscriptions)
             await("Subscriptions") { activity.supportFragmentManager.findFragmentById(R.id.fragment_holder)?.javaClass?.simpleName == "SubscriptionFragment" }
@@ -184,13 +218,7 @@ class FullAppTest {
                     activity = it
                     NavigationHelper.openLocalPlaylistFragment(it.supportFragmentManager, uid, id)
                 }
-                await("Tap online playlist row") {
-                    val views = ArrayList<View>()
-                    activity.window.decorView.findViewsWithText(views, title, View.FIND_VIEWS_WITH_TEXT)
-                    var v: View? = views.filterIsInstance<TextView>().firstOrNull { it.isShown && it.text.toString() == title }
-                    while (v != null && !v.isClickable) v = v.parent as? View
-                    v?.performClick() == true
-                }
+                tapPlaylistRow(activity, title)
                 if (local != null) {
                     await("A matching audio file must play directly from the online playlist row") {
                         val engine = holder.player.orElse(null)?.exoPlayer ?: return@await false
@@ -209,8 +237,8 @@ class FullAppTest {
                     assertTrue(it.findViewById<View>(R.id.detail_controls_background).isShown)
                     assertTrue(it.findViewById<View>(R.id.detail_controls_download).isShown)
                     assertTrue(it.findViewById<View>(R.id.detail_controls_popup).isShown)
-                    assertTrue(it.findViewById<View>(control).performClick())
                 }
+                tapVisible(id) { activity.findViewById<View>(control) }
                 await("Decode $id from the HTTPS fixture") {
                     val player = holder.player.orElse(null) ?: return@await false
                     val engine = player.exoPlayer ?: return@await false
