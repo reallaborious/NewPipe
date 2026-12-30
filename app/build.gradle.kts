@@ -4,6 +4,7 @@
  */
 
 import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.gradle.internal.tasks.L8DexDesugarLibTask
 import java.util.regex.Pattern
 
 plugins {
@@ -16,6 +17,25 @@ plugins {
     alias(libs.plugins.about.libraries)
     alias(libs.plugins.androidx.room)
     checkstyle
+}
+
+// Android 9 loads the instrumentation APK's backports first. Include the app's
+// DEX references in the test APK's L8 analysis, or its partial copy shadows
+// methods that only the app uses (e.g. OkHttp's DesugarTimeZone.getTimeZone).
+if (System.getProperty("testPlus") != null) {
+    afterEvaluate {
+        val appL8 = tasks.named<L8DexDesugarLibTask>("l8DexDesugarLibPlus")
+        tasks.named<L8DexDesugarLibTask>("l8DexDesugarLibPlusAndroidTest") {
+            dexFiles.from(appL8.map { it.dexFiles })
+        }
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType("plus")) { variant ->
+    variant.outputs.forEach { output ->
+        output.versionName.set(NEWPIPE_PLUS_VERSION_NAME)
+        output.versionCode.set(NEWPIPE_PLUS_VERSION_CODE)
+    }
 }
 
 val gitWorkingBranch = providers.exec {
@@ -84,6 +104,22 @@ configure<ApplicationExtension> {
             )
         }
 
+        // Build the normal release application without the debug-only app, tools or menus.
+        // Keep symbols for instrumentation against the exact binary that gets distributed.
+        register("plus") {
+            initWith(getByName("release"))
+            isShrinkResources = false
+            isMinifyEnabled = false
+            isDebuggable = false
+            applicationIdSuffix = ".plus3"
+            resValue("string", "app_name", "NewPipe Plus 3")
+            // CI signs disposable emulator builds. Distributable builds are signed offline.
+            if (System.getProperty("testPlus") != null) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
+            matchingFallbacks += listOf("release")
+        }
+
         register("continuous") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
@@ -98,6 +134,10 @@ configure<ApplicationExtension> {
                 resValue("string", "app_name", "NewPipe $workingBranch")
             }
         }
+    }
+
+    if (System.getProperties().containsKey("testPlus")) {
+        testBuildType = "plus"
     }
 
     lint {

@@ -270,6 +270,7 @@ public final class InfoItemDialog {
          * @return the current {@link Builder} instance
          */
         public Builder addStartHereEntries() {
+            addEntry(StreamDialogDefaultEntry.PLAY_AUDIO_ONLY);
             addEntry(StreamDialogDefaultEntry.START_HERE_ON_BACKGROUND);
             if (!StreamTypeUtil.isAudio(infoItem.getStreamType())) {
                 addEntry(StreamDialogDefaultEntry.START_HERE_ON_POPUP);

@@ -90,11 +90,14 @@ public interface MediaItemTag {
                 .setTitle(getTitle())
                 .build();
 
+        final String location = getMaybeStreamInfo()
+                .map(org.schabi.newpipe.download.DownloadPlayback::playbackUri)
+                .orElseGet(this::getStreamUrl);
         final RequestMetadata requestMetaData = new RequestMetadata.Builder()
-                .setMediaUri(Uri.parse(getStreamUrl()))
+                .setMediaUri(Uri.parse(location))
                 .build();
 
-        return MediaItem.fromUri(getStreamUrl())
+        return MediaItem.fromUri(location)
                 .buildUpon()
                 .setMediaId(makeMediaId())
                 .setMediaMetadata(mediaMetadata)

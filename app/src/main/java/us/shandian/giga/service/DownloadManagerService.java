@@ -516,8 +516,7 @@ public class DownloadManagerService extends Service {
 
         if (path.charAt(0) == File.separatorChar) {
             Log.i(TAG, "Old save path style present: " + path);
-            path = "";
-            mPrefs.edit().putString(getString(prefKey), "").apply();
+            path = Uri.fromFile(new File(path)).toString();
         }
 
         try {

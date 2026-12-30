@@ -48,6 +48,7 @@ import org.schabi.newpipe.database.stream.model.StreamEntity;
 import org.schabi.newpipe.databinding.ListRadioIconItemBinding;
 import org.schabi.newpipe.databinding.SingleChoiceDialogViewBinding;
 import org.schabi.newpipe.download.DownloadDialog;
+import org.schabi.newpipe.download.DownloadPlayback;
 import org.schabi.newpipe.download.LoadingDialog;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
@@ -954,7 +955,7 @@ public class RouterActivity extends AppCompatActivity {
 
             switch (choice.linkType) {
                 case STREAM:
-                    single = ExtractorHelper.getStreamInfo(choice.serviceId, choice.url, false);
+                    single = DownloadPlayback.stream(choice.serviceId, choice.url, null, false);
                     userAction = UserAction.REQUESTED_STREAM;
                     break;
                 case CHANNEL:
@@ -999,14 +1000,21 @@ public class RouterActivity extends AppCompatActivity {
 
                 final PlayQueue playQueue;
                 if (info instanceof StreamInfo) {
-                    if (choice.playerChoice.equals(backgroundPlayerKey) && isExtAudioEnabled) {
+                    if (!DownloadPlayback.isLocal((StreamInfo) info) && isExtAudioEnabled
+                            && choice.playerChoice.equals(backgroundPlayerKey)) {
                         NavigationHelper.playOnExternalAudioPlayer(this, (StreamInfo) info);
                         return;
-                    } else if (choice.playerChoice.equals(videoPlayerKey) && isExtVideoEnabled) {
+                    } else if (!DownloadPlayback.isLocal((StreamInfo) info) && isExtVideoEnabled
+                            && choice.playerChoice.equals(videoPlayerKey)) {
                         NavigationHelper.playOnExternalVideoPlayer(this, (StreamInfo) info);
                         return;
                     }
                     playQueue = new SinglePlayQueue((StreamInfo) info);
+                    if (DownloadPlayback.isLocalAudio((StreamInfo) info)
+                            && !choice.playerChoice.equals(getString(R.string.enqueue_key))) {
+                        NavigationHelper.playAudioOnly(this, playQueue);
+                        return;
+                    }
                 } else if (info instanceof ChannelInfo) {
                     final Optional<ListLinkHandler> playableTab = ((ChannelInfo) info).getTabs()
                             .stream()

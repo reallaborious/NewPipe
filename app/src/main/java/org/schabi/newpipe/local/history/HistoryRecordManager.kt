@@ -116,6 +116,14 @@ class HistoryRecordManager(context: Context) {
         }
     }
 
+    private fun historyId(info: StreamInfo): Long {
+        // Local metadata lacks original uploader and thumbnail. Keep the existing playlist row.
+        if (org.schabi.newpipe.download.DownloadPlayback.isLocal(info)) {
+            streamTable.existingStreamId(info.serviceId, info.url)?.let { return it }
+        }
+        return streamTable.upsert(StreamEntity(info))
+    }
+
     fun onViewed(info: StreamInfo): Maybe<Long> {
         if (!isStreamHistoryEnabled) {
             return Maybe.empty()
@@ -124,7 +132,7 @@ class HistoryRecordManager(context: Context) {
         val currentTime = OffsetDateTime.now(ZoneOffset.UTC)
         return rxMaybe(Dispatchers.IO) {
             database.withWriteTransaction {
-                val streamId = streamTable.upsert(StreamEntity(info))
+                val streamId = historyId(info)
                 val latestEntry = streamHistoryTable.getLatestEntry(streamId)
 
                 if (latestEntry != null) {
@@ -221,7 +229,7 @@ class HistoryRecordManager(context: Context) {
 
     fun loadStreamState(queueItem: PlayQueueItem): Maybe<StreamStateEntity> {
         return queueItem.stream
-            .map { info -> streamTable.upsert(StreamEntity(info)) }
+            .map { info -> historyId(info) }
             .flatMapPublisher { streamId -> streamStateTable.getState(streamId) }
             .firstElement()
             .flatMap { list -> if (list.isEmpty()) Maybe.empty() else Maybe.just(list[0]) }
@@ -230,7 +238,7 @@ class HistoryRecordManager(context: Context) {
     }
 
     fun loadStreamState(info: StreamInfo): Maybe<StreamStateEntity> {
-        return Single.fromCallable { streamTable.upsert(StreamEntity(info)) }
+        return Single.fromCallable { historyId(info) }
             .flatMapPublisher { streamId -> streamStateTable.getState(streamId) }
             .firstElement()
             .flatMap { list -> if (list.isEmpty()) Maybe.empty() else Maybe.just(list[0]) }
@@ -271,7 +279,7 @@ class HistoryRecordManager(context: Context) {
     fun saveStreamState(info: StreamInfo, progressMillis: Long): Completable {
         return rxCompletable(Dispatchers.IO) {
             database.withWriteTransaction {
-                val streamId = streamTable.upsert(StreamEntity(info))
+                val streamId = historyId(info)
                 val state = StreamStateEntity(streamId, progressMillis)
                 if (state.isValid(info.duration)) {
                     streamStateTable.upsert(state)

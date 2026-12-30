@@ -107,25 +107,10 @@ public class DownloadManager {
         }
     }
 
-    /**
-     * Loads finished missions from the data source and forgets finished missions whose file does
-     * not exist anymore.
-     */
     private ArrayList<FinishedMission> loadFinishedMissions() {
+        // A revoked permission or unmounted card must not erase the download index.
         ArrayList<FinishedMission> finishedMissions = mFinishedMissionStore.loadFinishedMissions();
-
-        // check if the files exists, otherwise, forget the download
-        for (int i = finishedMissions.size() - 1; i >= 0; i--) {
-            FinishedMission mission = finishedMissions.get(i);
-
-            if (!mission.storage.existsAsFile()) {
-                if (DEBUG) Log.d(TAG, "downloaded file removed: " + mission.storage.getName());
-
-                mFinishedMissionStore.deleteMission(mission);
-                finishedMissions.remove(i);
-            }
-        }
-
+        finishedMissions.removeIf(mission -> !mission.storage.existsAsFile());
         return finishedMissions;
     }
 
