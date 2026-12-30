@@ -2,7 +2,6 @@
 package org.schabi.newpipe.download
 
 import android.app.Activity
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.ConnectivityManager
@@ -189,6 +188,9 @@ class FullAppTest {
         val folder = File(Environment.getExternalStorageDirectory(), relativePath)
         check(folder.isDirectory || folder.mkdirs())
         val file = File(folder, "Renamed fixture.opus")
+        val deniedFolderPath = "Download/NewPipe-Unapproved"
+        val deniedFolder = File(Environment.getExternalStorageDirectory(), deniedFolderPath)
+        val deniedFile = File(deniedFolder, file.name)
         instrumentation.context.assets.open("tone.opus").use { input -> file.outputStream().use { input.copyTo(it) } }
         val authority = "com.android.externalstorage.documents"
         val tree = DocumentsContract.buildTreeDocumentUri(authority, "primary:$relativePath")
@@ -298,9 +300,17 @@ class FullAppTest {
                 capture("saf-audio")
                 scenario.onActivity { holder.stopService() }
             }
-            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            resolver.releasePersistableUriPermission(tree, flags)
-            context.revokeUriPermission(tree, flags)
+            // Simulate restoring a saved path from another installation. The
+            // sibling directory exists but was never granted to this app.
+            check(deniedFolder.isDirectory || deniedFolder.mkdirs())
+            file.copyTo(deniedFile, overwrite = true)
+            val deniedTree = DocumentsContract.buildTreeDocumentUri(authority, "primary:$deniedFolderPath")
+            val deniedUri = DocumentsContract.buildDocumentUriUsingTree(deniedTree, "primary:$deniedFolderPath/${deniedFile.name}")
+            check(runCatching { resolver.openInputStream(deniedUri)?.close() }.exceptionOrNull() is SecurityException)
+            prefs.edit().putString(key, deniedTree.toString()).apply()
+            withMissions { missions ->
+                missions.writableDatabase.execSQL("UPDATE finished_missions SET path = ? WHERE timestamp = 78", arrayOf(deniedUri.toString()))
+            }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 lateinit var activity: MainActivity
                 scenario.onActivity {
@@ -308,7 +318,7 @@ class FullAppTest {
                     NavigationHelper.openLocalPlaylistFragment(it.supportFragmentManager, uid, playlistName)
                 }
                 tapPlaylistRow(activity, title)
-                await("A revoked SAF grant must display the storage error") {
+                await("An ungranted SAF folder must display the storage error") {
                     val error = activity.findViewById<TextView>(R.id.error_message_view)
                     error?.isShown == true && error.text.toString() == context.getString(R.string.local_unreadable)
                 }
@@ -321,6 +331,8 @@ class FullAppTest {
             prefs.edit().putString(key, previousFolder).apply()
             file.delete()
             folder.delete()
+            deniedFile.delete()
+            deniedFolder.delete()
         }
     }
 
