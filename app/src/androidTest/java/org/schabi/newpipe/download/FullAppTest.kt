@@ -225,6 +225,7 @@ class FullAppTest {
                         engine.isPlaying && engine.currentMediaItem?.localConfiguration?.uri == Uri.fromFile(local) &&
                             engine.videoFormat == null && (engine.audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
                     }
+                    capture("local-audio")
                     scenario.onActivity { holder.stopService() }
                     return@use
                 }
@@ -243,6 +244,8 @@ class FullAppTest {
                     val player = holder.player.orElse(null) ?: return@await false
                     val engine = player.exoPlayer ?: return@await false
                     if (!engine.isPlaying || engine.currentPosition < 250) return@await false
+                    val info = player.currentStreamInfo.orElse(null) ?: return@await false
+                    assertTrue(info.errors.joinToString(), info.errors.isEmpty())
                     if (id == "video-case") {
                         player.videoPlayerSelected() && (engine.videoDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
                     } else {

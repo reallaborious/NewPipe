@@ -60,7 +60,7 @@ for test in FullAppTest#originalNavigation FullAppTest#search FullAppTest#localA
     esac
 done
 mkdir -p evidence
-for shot in drawer settings audio-only; do
+for shot in drawer settings audio-only local-audio; do
     adb pull "/sdcard/Android/data/$package/files/$shot.png" evidence/ || failed=1
 done
 exit "$failed"

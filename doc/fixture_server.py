@@ -22,6 +22,9 @@ class Media(BaseHTTPRequestHandler):
                 meta = {
                     "name": "Test recording", "duration": 12, "nsfw": False, "isLive": False,
                     "views": 1, "likes": 0, "dislikes": 0, "privacy": {"id": 1},
+                    "category": {"id": 15, "label": "Science & Technology"},
+                    "licence": {"id": 7, "label": "Public Domain"},
+                    "language": {"id": "en", "label": "English"},
                     "description": "Synthetic audio and video for the Android playback test.",
                     "publishedAt": "2025-01-01T00:00:00.000Z", "tags": [],
                     "account": {"name": "fixture", "host": "127.0.0.1", "displayName": "Test channel", "avatars": []},
