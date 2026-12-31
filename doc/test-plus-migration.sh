@@ -35,6 +35,11 @@ printf 'API 28. %s. NewPipe Plus. Test upgrade %s → %s with signer %s.\n' \
 install_apk() {
     timeout 90 adb install --no-streaming -r "$@" || timeout 90 adb install -r "$@"
 }
+grant_storage() {
+    # Use explicit grants so a resumed installer session cannot omit the runtime permissions.
+    adb shell pm grant "$1" android.permission.READ_EXTERNAL_STORAGE
+    adb shell pm grant "$1" android.permission.WRITE_EXTERNAL_STORAGE
+}
 instrument() {
     local package=$1 test=$2 output
     printf '%s %s\n' "$package" "$test" | tee -a migration-tests.txt
@@ -45,10 +50,13 @@ instrument() {
     grep -Fq 'OK (1 test)' <<<"$output"
 }
 
+adb shell mkdir -p /sdcard/Download
 install_apk -g "$fixture_dir/legacy.apk"
+grant_storage "$legacy"
 install_apk -t "$fixture_dir/legacy-test.apk"
 instrument "$legacy" exportFromLegacyPackage
 install_apk -g "$fixture_dir/base.apk"
+grant_storage "$stable"
 install_apk -t "$fixture_dir/base-test.apk"
 bash doc/test-localmedia.sh "$stable"
 instrument "$stable" importIntoStablePackage
