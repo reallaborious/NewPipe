@@ -27,7 +27,11 @@ zipalign -P 16 -f 4 "$unsigned" "$work/aligned.apk"
 apksigner sign --ks "$keystore" --ks-key-alias newpipe-plus --out "$work/signed.apk" "$work/aligned.apk"
 verification=$(apksigner verify --verbose --print-certs "$work/signed.apk")
 grep -Fxq "Number of signers: 1" <<<"$verification"
-grep -Fxq "Signer #1 certificate SHA-256 digest: $certificate" <<<"$verification"
+actual=$(sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' <<<"$verification" | sort -u)
+if [[ "$actual" != "$certificate" ]]; then
+    printf 'Signing certificate mismatch. Expected %s, found %s.\n' "$certificate" "$actual" >&2
+    exit 1
+fi
 # Hard-link within the destination directory to avoid overwriting an existing release file.
 temp_output=$(mktemp "$(dirname -- "$output")/.newpipe-plus.XXXXXXXX")
 trap 'rm -rf -- "$work"; rm -f -- "$temp_output"' EXIT

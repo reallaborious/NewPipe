@@ -24,7 +24,7 @@ base_code=$(sed -n "s/^package:.* versionCode='\([0-9]*\)'.*/\1/p" <<<"$base_bad
 upgrade_code=$(sed -n "s/^package:.* versionCode='\([0-9]*\)'.*/\1/p" <<<"$upgrade_badging")
 ((base_code >= 1020 && upgrade_code == base_code + 1))
 fingerprint() {
-    "$build_tools/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'
+    "$build_tools/apksigner" verify --print-certs "$1" | sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' | sort -u
 }
 base_signer=$(fingerprint "$fixture_dir/base.apk")
 test -n "$base_signer"
