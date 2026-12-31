@@ -8,28 +8,77 @@ The original APK reports version 0.29.3, code 1017. Its SHA-256 is
 `d081b78747f92a1656465f02db881679d01fdfe6edb3c9084fde809104a8ed5f`.
 It was confirmed on a Samsung XCover 4 running Android 9.
 
-The dev integration is **0.29.3-plus.2-rc.1**, code 1018. It includes newer changes
-from dev and needs physical-device confirmation before promotion. Plus uses the
-upstream version followed by `-plus.N` and an optional `-rc.M` for candidates.
-Increment the fork revision for each release on the same upstream base. Increase
-the Plus code in ProjectConfig.kt for every distributed update, including candidates,
-even when the upstream version changes. Reserve a new code for the final release.
+**NewPipe Plus 0.29.3-plus.2-rc.3** uses package
+`org.schabi.newpipe.plus3.stable` and Android version code **1020**. Keep the
+app label, package ID and signing certificate for subsequent updates. Increase
+`NEWPIPE_PLUS_VERSION_CODE` in ProjectConfig.kt above every distributed build,
+including candidates. The version name follows upstream with `-plus.N` and an
+optional `-rc.M`.
 
-The package is `org.schabi.newpipe.plus3`. Android 9 requires the original signing
-key for an in-place update. The original runner used a temporary key, and no retained
-copy is known. Keep the phone-tested installation and its data. A higher version
-code alone cannot update it. Export a backup before testing on a separate device.
-Restoring a backup replaces the receiving installation’s data and requires selecting
-the SD card folders again.
+Plus 3 (`org.schabi.newpipe.plus3`) and NewPipe Plus install side by side. The
+original CI signing key is unavailable. Its certificate SHA-256 is
+`a7b79c6f05f49d1130510f4d57e3ccc18031e4f50f7993f6b36a3e43a236e7f4`.
 
-The Android 9 workflow signs disposable test builds with `-DtestPlus` and publishes
-test evidence only. For distribution, run `./gradlew :app:assemblePlus` without
-that flag, zipalign the unsigned APK and sign it using apksigner and an owner-controlled
-keystore outside the checkout. Maintain an encrypted offline backup. Verify the
-signer fingerprint and the increasing version code before each update. The original
-certificate SHA-256 is `a7b79c6f05f49d1130510f4d57e3ccc18031e4f50f7993f6b36a3e43a236e7f4`.
-If the original key remains unavailable, use a separate test device for a new
-signing lineage. Never commit the keystore or credentials.
+### Move from Plus 3 once
+
+1. Keep Plus 3 installed. In Plus 3, open **Settings → Backup and restore**
+   and export the database to a ZIP in a shared folder. Keep a copy of this ZIP.
+   Separately copy media under `Android/data/org.schabi.newpipe.plus3/` to shared
+   storage if you used that app-specific folder. Keep the original files.
+2. Install the permanently signed **NewPipe Plus** APK. Open **Settings →
+   Backup and restore** and import the ZIP. Accept importing settings if you
+   want them carried over. This replaces the receiving app’s database and
+   settings. Check subscriptions, playlists and history in NewPipe Plus.
+3. Under **Settings → Download**, select the existing audio and video folders
+   again. Android stores folder permissions per app. A backed-up folder path
+   does not restore its permission. Grant Storage access when prompted on
+   Android 9. Use the system folder picker for the SD card.
+4. In **Downloads → Downloaded audio** and **Downloaded videos**, verify that
+   the existing files appear and play in airplane mode. The database ZIP does
+   not contain media, pending missions or the old app’s completed download
+   catalog. The new lists scan the selected folders and recover playable files.
+   Renamed files can appear in these lists even when a saved web playlist
+   cannot match them without the old catalog. Keep Plus 3 and its catalog for
+   reference. Deleting a shared file affects both installations.
+
+### Sign a release
+
+The public Actions workflow builds and tests NewPipe Plus on a fresh API 28
+emulator. Its temporary test APKs remain on the runner. The `NewPipe-Plus-unsigned`
+artifact is built from the same source after the tests pass and is ready for
+owner signing. Match `source-commit.txt` to the successful workflow run and
+verify the unsigned SHA-256 with `sha256sum -c NewPipe-Plus-unsigned.apk.sha256`.
+
+On a trusted computer with a JDK, create a PKCS#12 keystore outside the source
+checkout. Use an owner-controlled, encrypted drive or vault for the backup.
+The command prompts for a password. Store that password separately in your
+password manager. Keep the original keystore and a verified offline backup.
+If a NewPipe Plus key already exists, use it for updates.
+
+```bash
+umask 077
+keytool -genkeypair -storetype PKCS12 -keystore /secure/path/newpipe-plus.p12 \
+    -alias newpipe-plus -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=NewPipe Plus'
+keytool -exportcert -keystore /secure/path/newpipe-plus.p12 -alias newpipe-plus -file newpipe-plus.der
+sha256sum newpipe-plus.der
+```
+
+Record that public fingerprint alongside the release. Verify the backup by
+exporting its certificate separately and comparing fingerprints. Keep the private
+key and password out of GitHub, chat, shell arguments and build artifacts.
+
+With Android SDK Build Tools on PATH, use the signing script. It verifies the
+identity and fingerprint and writes a checksum alongside the signed APK.
+
+```bash
+bash doc/sign-plus.sh NewPipe-Plus-unsigned.apk /secure/path/newpipe-plus.p12 \
+    YOUR_CERTIFICATE_SHA256 1020 ./NewPipe-Plus.apk
+```
+
+For an update, compare the certificate with the previous permanent release and
+confirm the version code is higher. Install with `adb install -r` on a test device
+containing that release and verify state before publishing. Upload the signed APK
+and its checksum to the fork's GitHub release for the exact tested commit.
 
 ## Playback checks
 
@@ -85,16 +134,7 @@ by instrumentation only. The server records the media requested after tapping ea
 A separate cached test uses an unusable video URL. These checks cannot establish live
 YouTube availability or Samsung-specific storage access.
 
-## Downloaded playlists preview
-
-**0.29.3-plus.2-rc.2** (1019) is an unconfirmed candidate. CI on the
-`downloaded-playlists` branch builds with `-DtestPlus -DplaylistPreview` for
-a separate `org.schabi.newpipe.plus3.preview` installation called NewPipe Plus
-Preview. The prerelease contains the same test-signed APK that ran on API 28.
-Keep Plus 3 installed. Its settings, grants and catalog remain private to it.
-The preview has its own data. Grant Storage access or select the existing
-folders again under Settings → Download. Do not delete files in Downloads
-if they are shared by both installations.
+## Downloaded playlists
 
 Open **Downloads → Downloaded audio** or **Downloads → Downloaded videos**.
 Play All starts at the top, or tap a file to start there with the whole list

@@ -148,6 +148,33 @@ class DownloadListsTest {
         }
     }
 
+    internal fun playMigratedFileOffline(audio: Boolean, filename: String) {
+        val network = context.getSystemService(ConnectivityManager::class.java)!!
+        await("Airplane mode") {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1 && network.activeNetwork == null
+        }
+        open(audio) { activity ->
+            await("Show migrated $filename") {
+                val list = activity.findViewById<ListView>(R.id.download_rows)
+                list.adapter != null && list.count == 1 && list.getItemAtPosition(0).toString() == filename
+            }
+            tapPlaylistRow(activity, filename)
+            if (audio) {
+                SystemClock.sleep(750)
+                runner.runOnMainSync { holder.tryBindIfNeeded(context.applicationContext) }
+            }
+            await("Decode migrated $filename") {
+                val player = holder.player.orElse(null) ?: return@await false
+                val engine = player.exoPlayer ?: return@await false
+                engine.isPlaying && if (audio) {
+                    player.audioPlayerSelected() && engine.videoFormat == null && (engine.audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
+                } else {
+                    player.videoPlayerSelected() && (engine.videoDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
+                }
+            }
+        }
+    }
+
     @Test
     fun audioAllOffline() = verify(true, true)
 

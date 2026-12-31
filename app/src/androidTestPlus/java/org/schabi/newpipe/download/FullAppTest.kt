@@ -180,6 +180,48 @@ class FullAppTest {
     @Test
     fun originalBackground() = network("background-case", R.id.detail_controls_background)
 
+    internal fun grantDownloadAudioFolder(tree: Uri) {
+        val resolver = context.contentResolver
+        ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+            lateinit var activity: SettingsActivity
+            scenario.onActivity { activity = it }
+            fun tapLabel(label: Int) {
+                val text = activity.getString(label)
+                tapVisible(text) {
+                    val views = ArrayList<View>()
+                    activity.window.decorView.findViewsWithText(views, text, View.FIND_VIEWS_WITH_TEXT)
+                    views.filterIsInstance<TextView>().firstOrNull { it.text.toString() == text }
+                }
+            }
+            tapLabel(R.string.settings_category_downloads_title)
+            tapLabel(R.string.download_path_audio_title)
+            val automation = instrumentation.uiAutomation
+            val deadline = SystemClock.elapsedRealtime() + 15000
+            var selectionTapped = false
+            while (SystemClock.elapsedRealtime() < deadline) {
+                if (resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }) break
+                val root = automation.rootInActiveWindow
+                if (root?.packageName?.toString()?.endsWith(".documentsui") == true) {
+                    val label = if (selectionTapped) "ALLOW" else "SELECT"
+                    val button = root.findAccessibilityNodeInfosByText(label).firstOrNull {
+                        it.isVisibleToUser && it.isEnabled && it.text?.toString()?.equals(label, true) == true
+                    }
+                    if (button != null) {
+                        val bounds = Rect().also { button.getBoundsInScreen(it) }
+                        val command = "input tap ${bounds.centerX()} ${bounds.centerY()}"
+                        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
+                        selectionTapped = true
+                    }
+                }
+                SystemClock.sleep(350)
+            }
+            assertTrue(
+                "Android picker did not grant the selected folder: ${resolver.persistedUriPermissions}",
+                resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }
+            )
+        }
+    }
+
     @Test
     fun safAudioOffline() {
         val title = "SAF offline audio"
@@ -199,51 +241,13 @@ class FullAppTest {
             .putBoolean(context.getString(R.string.storage_use_saf), true)
             .putBoolean(context.getString(R.string.downloads_storage_ask), false)
             .putString(key, tree.toString()).apply()
-        val resolver = context.contentResolver
         val network = context.getSystemService(ConnectivityManager::class.java)!!
         await("Airplane mode with no active network") {
             Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1 &&
                 network.activeNetwork == null
         }
         try {
-            ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
-                lateinit var activity: SettingsActivity
-                scenario.onActivity { activity = it }
-                fun tapLabel(label: Int) {
-                    val text = activity.getString(label)
-                    tapVisible(text) {
-                        val views = ArrayList<View>()
-                        activity.window.decorView.findViewsWithText(views, text, View.FIND_VIEWS_WITH_TEXT)
-                        views.filterIsInstance<TextView>().firstOrNull { it.text.toString() == text }
-                    }
-                }
-                tapLabel(R.string.settings_category_downloads_title)
-                tapLabel(R.string.download_path_audio_title)
-                val automation = instrumentation.uiAutomation
-                val deadline = SystemClock.elapsedRealtime() + 15000
-                var selectionTapped = false
-                while (SystemClock.elapsedRealtime() < deadline) {
-                    if (resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }) break
-                    val root = automation.rootInActiveWindow
-                    if (root?.packageName?.toString()?.endsWith(".documentsui") == true) {
-                        val label = if (selectionTapped) "ALLOW" else "SELECT"
-                        val button = root.findAccessibilityNodeInfosByText(label).firstOrNull {
-                            it.isVisibleToUser && it.isEnabled && it.text?.toString()?.equals(label, true) == true
-                        }
-                        if (button != null) {
-                            val bounds = Rect().also { button.getBoundsInScreen(it) }
-                            val command = "input tap ${bounds.centerX()} ${bounds.centerY()}"
-                            ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
-                            selectionTapped = true
-                        }
-                    }
-                    SystemClock.sleep(350)
-                }
-                assertTrue(
-                    "Android picker did not grant the selected folder: ${resolver.persistedUriPermissions}",
-                    resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }
-                )
-            }
+            grantDownloadAudioFolder(tree)
 
             val url = "https://127.0.0.1/videos/watch/saf-audio"
             withMissions { missions ->
