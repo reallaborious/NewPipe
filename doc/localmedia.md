@@ -41,44 +41,58 @@ original CI signing key is unavailable. Its certificate SHA-256 is
    cannot match them without the old catalog. Keep Plus 3 and its catalog for
    reference. Deleting a shared file affects both installations.
 
-### Sign a release
+### Set up automated signing once
 
-The public Actions workflow builds and tests NewPipe Plus on a fresh API 28
-emulator. Its temporary test APKs remain on the runner. The `NewPipe-Plus-unsigned`
-artifact is built from the same source after the tests pass and is ready for
-owner signing. Match `source-commit.txt` to the successful workflow run and
-verify the unsigned SHA-256 with `sha256sum -c NewPipe-Plus-unsigned.apk.sha256`.
-
-On a trusted computer with a JDK, create a PKCS#12 keystore outside the source
-checkout. Use an owner-controlled, encrypted drive or vault for the backup.
-The command prompts for a password. Store that password separately in your
-password manager. Keep the original keystore and a verified offline backup.
-If a NewPipe Plus key already exists, use it for updates.
+On a trusted Linux computer, install a JDK, GitHub CLI and jq. Check out and
+review the `downloaded-playlists` branch. Sign in as the fork's GitHub admin.
+Use an existing private directory for the PKCS#12 keystore and an existing
+directory on your encrypted backup drive for the second copy.
 
 ```bash
-umask 077
-keytool -genkeypair -storetype PKCS12 -keystore /secure/path/newpipe-plus.p12 \
-    -alias newpipe-plus -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=NewPipe Plus'
-keytool -exportcert -keystore /secure/path/newpipe-plus.p12 -alias newpipe-plus -file newpipe-plus.der
-sha256sum newpipe-plus.der
+gh auth login --hostname github.com --web
+bash doc/setup-plus-signing.sh /private/newpipe-plus.p12 /encrypted-backup/newpipe-plus.p12
 ```
 
-Record that public fingerprint alongside the release. Verify the backup by
-exporting its certificate separately and comparing fingerprints. Keep the private
-key and password out of GitHub, chat, shell arguments and build artifacts.
+The script prompts for a password. Save it in your password manager. It creates
+the `newpipe-plus-release` environment with your account as its required
+reviewer and restricts it to the `downloaded-playlists` branch. It verifies the
+backup before setting the encrypted keystore and its password as environment
+secrets. The certificate fingerprint is an environment variable. The script
+can be rerun using the same keystore and backup if provisioning is interrupted.
+Keep both copies and the password under your control. Never paste them into chat
+or upload them as files or build artifacts.
 
-With Android SDK Build Tools on PATH, use the signing script. It verifies the
-identity and fingerprint and writes a checksum alongside the signed APK.
+If GitHub has paused workflows for the fork, the maintainer must re-enable
+Actions for this public fork before dispatching the workflow. Check **Settings
+→ Actions → General** and the Actions tab for GitHub's re-enable control.
+Repository-wide settings require authenticated admin access.
 
-```bash
-bash doc/sign-plus.sh NewPipe-Plus-unsigned.apk /secure/path/newpipe-plus.p12 \
-    YOUR_CERTIFICATE_SHA256 1020 ./NewPipe-Plus.apk
-```
+### Publish an update
 
-For an update, compare the certificate with the previous permanent release and
-confirm the version code is higher. Install with `adb install -r` on a test device
-containing that release and verify state before publishing. Upload the signed APK
-and its checksum to the fork's GitHub release for the exact tested commit.
+1. Increment the Plus version code above every published NewPipe Plus update.
+2. Start **NewPipe Plus Android 9** on the reviewed branch with **Sign and
+   publish** selected. From GitHub CLI:
+
+   ```bash
+   gh workflow run localvideo.yml --repo reallaborious/NewPipe \
+       --ref downloaded-playlists -f publish=true
+   ```
+
+3. After Android 9 validation succeeds, review the source commit in the
+   `newpipe-plus-release` deployment approval and approve it. The signing
+   job uses the environment secrets on a separate standard hosted runner.
+   The build and PR jobs have no signing secrets.
+4. Download `NewPipe-Plus.apk` from the release linked in the run summary.
+   The job checks the app name, package, version code and pinned certificate.
+   For later releases it also checks the certificate against the previous
+   APK and rejects reused or older version codes. The release includes a
+   SHA-256 checksum and the run verifies the uploaded APK byte for byte.
+
+To run validation alone, dispatch with `publish=false`. To release from `dev`
+after this work is merged there, update the environment's allowed branch to
+`dev` and dispatch on that branch using the same keystore. The owner can
+recover from an interrupted release by inspecting the tag and uploaded assets
+before deciding whether to repair that release or publish a higher version.
 
 ## Playback checks
 

@@ -13,6 +13,11 @@ on:
       - 'doc/test-plus-migration.sh'
       - '.github/workflows/localvideo.yml'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Sign and publish after Android 9 validation
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -60,8 +65,10 @@ jobs:
           arch: x86
           disable-animations: true
           script: bash doc/test-plus-migration.sh "$RUNNER_TEMP/plus-test"
-      - name: Build unsigned NewPipe Plus for owner signing
-        if: github.ref == 'refs/heads/downloaded-playlists'
+      - name: Build unsigned NewPipe Plus for the release job
+        if: >-
+          github.event_name == 'workflow_dispatch' && inputs.publish &&
+          (github.ref == 'refs/heads/downloaded-playlists' || github.ref == 'refs/heads/dev')
         run: |
           set -euo pipefail
           ./gradlew :app:assemblePlus -DskipFormatKtlint
@@ -70,7 +77,9 @@ jobs:
           (cd unsigned && sha256sum NewPipe-Plus-unsigned.apk > NewPipe-Plus-unsigned.apk.sha256)
           printf '%s\n' "$GITHUB_SHA" > unsigned/source-commit.txt
       - uses: actions/upload-artifact@v7
-        if: github.ref == 'refs/heads/downloaded-playlists'
+        if: >-
+          github.event_name == 'workflow_dispatch' && inputs.publish &&
+          (github.ref == 'refs/heads/downloaded-playlists' || github.ref == 'refs/heads/dev')
         with:
           name: NewPipe-Plus-unsigned
           retention-days: 7
@@ -85,3 +94,130 @@ jobs:
             migration-tests.txt
             instrumentation.txt
             evidence/*.png
+
+  publish:
+    if: >-
+      github.repository == 'reallaborious/NewPipe' &&
+      github.event_name == 'workflow_dispatch' && inputs.publish &&
+      (github.ref == 'refs/heads/downloaded-playlists' || github.ref == 'refs/heads/dev')
+    needs: playback
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: newpipe-plus-release
+    concurrency:
+      group: newpipe-plus-release
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify release input
+        id: apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLUS_CERT_SHA256: ${{ vars.PLUS_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          [[ "$PLUS_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          build_tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          test -n "$build_tools"
+          build_tools=$(dirname "$build_tools")
+          printf '%s\n' "$build_tools" >> "$GITHUB_PATH"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name NewPipe-Plus-unsigned --dir unsigned
+          (
+            cd unsigned
+            test "$(cat source-commit.txt)" = "$GITHUB_SHA"
+            grep -Fxq "$(sha256sum NewPipe-Plus-unsigned.apk)" NewPipe-Plus-unsigned.apk.sha256
+          )
+          badging=$("$build_tools/aapt" dump badging unsigned/NewPipe-Plus-unsigned.apk)
+          config=buildSrc/src/main/kotlin/ProjectConfig.kt
+          code=$(sed -n 's/^const val NEWPIPE_PLUS_VERSION_CODE = \([0-9]*\)$/\1/p' "$config")
+          [[ "$code" =~ ^[1-9][0-9]{3,9}$ ]]
+          (( code >= 1020 && code <= 2100000000 ))
+          grep -Fq "package: name='org.schabi.newpipe.plus3.stable' versionCode='$code' " <<<"$badging"
+          grep -Fxq "application-label:'NewPipe Plus'" <<<"$badging"
+          version=$(sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p" <<<"$badging")
+          [[ "$version" =~ ^([0-9]+\.){2}[0-9]+-plus\.[1-9][0-9]*(-rc\.[1-9][0-9]*)?$ ]]
+          upstream_name=$(sed -n 's/^const val NEWPIPE_VERSION_NAME = "\([^"]*\)"$/\1/p' "$config")
+          plus_suffix=$(sed -n 's/^const val NEWPIPE_PLUS_VERSION_NAME = "\$NEWPIPE_VERSION_NAME\(-plus\.[^"]*\)"$/\1/p' "$config")
+          test "$version" = "$upstream_name$plus_suffix"
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/newpipe-plus-android-" --jq '.[].ref')
+          latest=0
+          while IFS= read -r tag; do
+            [[ -n "$tag" ]] || continue
+            published_code=${tag#refs/tags/newpipe-plus-android-}
+            [[ "$published_code" =~ ^[1-9][0-9]{3,9}$ ]]
+            if (( code <= published_code )); then
+              printf 'Version code %s must be higher than published code %s.\n' "$code" "$published_code" >&2
+              exit 1
+            fi
+            if (( published_code > latest )); then latest=$published_code; fi
+          done <<<"$tags"
+          if (( latest > 0 )); then
+            gh release download "newpipe-plus-android-$latest" --repo "$GITHUB_REPOSITORY" --pattern NewPipe-Plus.apk --dir previous
+            verification=$("$build_tools/apksigner" verify --min-sdk-version 28 --max-sdk-version 28 --verbose --print-certs previous/NewPipe-Plus.apk)
+            grep -Fxq "Number of signers: 1" <<<"$verification"
+            previous_cert=$(sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' <<<"$verification" | sort -u)
+            if [[ "$previous_cert" != "$PLUS_CERT_SHA256" ]]; then
+              echo 'The configured signing certificate differs from the previous release.' >&2
+              exit 1
+            fi
+          fi
+          printf 'code=%s\nversion=%s\n' "$code" "$version" >> "$GITHUB_OUTPUT"
+
+      - name: Sign and verify the APK
+        env:
+          PLUS_KEYSTORE_BASE64: ${{ secrets.PLUS_KEYSTORE_BASE64 }}
+          PLUS_KEYSTORE_PASSWORD: ${{ secrets.PLUS_KEYSTORE_PASSWORD }}
+          PLUS_CERT_SHA256: ${{ vars.PLUS_CERT_SHA256 }}
+          VERSION_CODE: ${{ steps.apk.outputs.code }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ -z "$PLUS_KEYSTORE_BASE64" || -z "$PLUS_KEYSTORE_PASSWORD" || ! "$PLUS_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo 'Configure the permanent signing key and fingerprint in newpipe-plus-release.' >&2
+            exit 1
+          fi
+          key_dir=$(mktemp -d "$RUNNER_TEMP/newpipe-plus.XXXXXXXX")
+          trap 'rm -rf -- "$key_dir"' EXIT
+          printf '%s' "$PLUS_KEYSTORE_BASE64" | base64 --decode > "$key_dir/key.p12"
+          unset PLUS_KEYSTORE_BASE64
+          mkdir -p signed
+          printf '%s\n' "$PLUS_KEYSTORE_PASSWORD" | bash doc/sign-plus.sh \
+            unsigned/NewPipe-Plus-unsigned.apk "$key_dir/key.p12" "$PLUS_CERT_SHA256" "$VERSION_CODE" signed/NewPipe-Plus.apk
+          apksigner verify --min-sdk-version 28 --max-sdk-version 28 signed/NewPipe-Plus.apk
+
+      - name: Publish and verify the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLUS_CERT_SHA256: ${{ vars.PLUS_CERT_SHA256 }}
+          VERSION_CODE: ${{ steps.apk.outputs.code }}
+          VERSION_NAME: ${{ steps.apk.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="newpipe-plus-android-$VERSION_CODE"
+          sha256=$(cut -d' ' -f1 signed/NewPipe-Plus.apk.sha256)
+          cat > "$RUNNER_TEMP/release-notes.md" <<NOTES
+          NewPipe Plus $VERSION_NAME, Android version code $VERSION_CODE.
+          Package org.schabi.newpipe.plus3.stable.
+          Source commit $GITHUB_SHA. Android 9 validation run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID.
+          APK SHA-256 \`$sha256\`.
+          Signing certificate SHA-256 \`$PLUS_CERT_SHA256\`.
+
+          Plus 3 users can keep their existing installation during the one-time migration.
+          See the [migration guide]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/doc/localmedia.md#move-from-plus-3-once).
+          NOTES
+          args=()
+          if [[ "$VERSION_NAME" == *-rc.* ]]; then args=(--prerelease); fi
+          gh release create "$tag" signed/NewPipe-Plus.apk signed/NewPipe-Plus.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NewPipe Plus $VERSION_NAME" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" "${args[@]}"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')" = "$GITHUB_SHA"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern NewPipe-Plus.apk --dir verified
+          cmp signed/NewPipe-Plus.apk verified/NewPipe-Plus.apk
+          printf '[Verified APK](%s/%s/releases/download/%s/NewPipe-Plus.apk)\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
