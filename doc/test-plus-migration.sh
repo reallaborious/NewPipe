@@ -58,7 +58,9 @@ instrument "$legacy" exportFromLegacyPackage
 install_apk -g "$fixture_dir/base.apk"
 grant_storage "$stable"
 install_apk -t "$fixture_dir/base-test.apk"
-bash doc/test-localmedia.sh "$stable"
+# Collect the migration evidence even if a playback regression has already failed.
+regression_status=0
+bash doc/test-localmedia.sh "$stable" || regression_status=$?
 instrument "$stable" importIntoStablePackage
 adb shell pm path "$legacy" | grep '^package:'
 adb shell cmd connectivity airplane-mode enable
@@ -70,3 +72,4 @@ instrument "$stable" grantFolderAndPlayMigratedFilesOffline
 install_apk "$fixture_dir/upgrade.apk"
 adb shell dumpsys package "$stable" | grep -F "versionCode=$upgrade_code "
 instrument "$stable" preservesDataAfterUpgradeOffline
+exit "$regression_status"
