@@ -81,10 +81,8 @@ YouTube availability or Samsung-specific storage access.
 
 ## Per-channel playback speed
 
-The channel-speed branch uses the full NewPipe Plus 3 app from dev. Its test
-version is **0.29.3-plus.2-rc.3**, code **1020**. The existing display name
-and package are unchanged. The emulator uses a disposable signing key. Do not
-install a test binary over Plus 3. No update is published by this branch.
+Try these controls using the verified NewPipe Plus APK linked in the signed
+PR workflow summary. The instrumentation build uses a disposable key.
 
 1. Start playback. Tap the speed in the video controls or in the audio queue.
 2. Adjust the tempo and select **Remember speed for …**. Tap **OK**. With no
