@@ -11,9 +11,10 @@ It was confirmed on a Samsung XCover 4 running Android 9.
 **NewPipe Plus** uses `org.schabi.newpipe.plus3.stable` and signing certificate SHA-256
 `d18eac037ff7368d18210ba589e25dbedb96c307607e7d58413efcd00089f594`.
 The phone-tested **NewPipe Plus 3** uses `org.schabi.newpipe.plus3`, so it can stay
-installed while you export its database and check the import in NewPipe Plus. If
-the temporary-signed **NewPipe Plus Preview** with the stable package is installed,
-export its data before the one-time reinstall with the permanent certificate.
+installed while you export its database and check the import in NewPipe Plus. The
+previous **NewPipe Plus Preview** used `org.schabi.newpipe.plus3.preview` and can
+also stay installed during migration. Android requires a one-time reinstall if you
+already have a disposable-key build of the stable package. Export its data first.
 After restoring, select and grant access to your download folders again.
 
 When you open, reopen or push to an eligible PR, open **Signed NewPipe Plus PR APK**
