@@ -81,6 +81,7 @@ jobs:
   sign:
     name: Sign and verify APK
     needs: [authorize, build]
+    if: needs.build.outputs.artifact-id != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -165,6 +166,7 @@ jobs:
   android-9:
     name: Verify signed APK launch on Android 9
     needs: [authorize, sign]
+    if: needs.sign.outputs.artifact-id != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -179,12 +181,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        with:
-          api-level: 28
-          arch: x86
-          disable-animations: true
-          script: |
+      - name: Prepare the launcher smoke test
+        run: |
+          cat > "$RUNNER_TEMP/launch-test.sh" <<'SCRIPT'
             set -euo pipefail
             apk="$RUNNER_TEMP/smoke/signed-candidate.apk"
             [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 28 ]]
@@ -197,6 +196,13 @@ jobs:
               adb logcat -d -s AndroidRuntime:E
               exit 1
             fi
+          SCRIPT
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 28
+          arch: x86
+          disable-animations: true
+          script: bash "$RUNNER_TEMP/launch-test.sh"
       - name: Stage verified APK
         run: mv -- "$RUNNER_TEMP/smoke/signed-candidate.apk" "$RUNNER_TEMP/NewPipe-Plus-$VERSION_CODE.apk"
       - name: Upload verified APK
