@@ -1,4 +1,4 @@
-# NewPipe Plus 3 on Android 9
+# NewPipe Plus on Android 9
 
 ## Release history and signing
 
@@ -8,28 +8,21 @@ The original APK reports version 0.29.3, code 1017. Its SHA-256 is
 `d081b78747f92a1656465f02db881679d01fdfe6edb3c9084fde809104a8ed5f`.
 It was confirmed on a Samsung XCover 4 running Android 9.
 
-The dev integration is **0.29.3-plus.2-rc.1**, code 1018. It includes newer changes
-from dev and needs physical-device confirmation before promotion. Plus uses the
-upstream version followed by `-plus.N` and an optional `-rc.M` for candidates.
-Increment the fork revision for each release on the same upstream base. Increase
-the Plus code in ProjectConfig.kt for every distributed update, including candidates,
-even when the upstream version changes. Reserve a new code for the final release.
+**NewPipe Plus** uses `org.schabi.newpipe.plus3.stable` and signing certificate SHA-256
+`d18eac037ff7368d18210ba589e25dbedb96c307607e7d58413efcd00089f594`.
+The phone-tested **NewPipe Plus 3** uses `org.schabi.newpipe.plus3`, so it can stay
+installed while you export its database and check the import in NewPipe Plus. If
+the temporary-signed **NewPipe Plus Preview** with the stable package is installed,
+export its data before the one-time reinstall with the permanent certificate.
+After restoring, select and grant access to your download folders again.
 
-The package is `org.schabi.newpipe.plus3`. Android 9 requires the original signing
-key for an in-place update. The original runner used a temporary key, and no retained
-copy is known. Keep the phone-tested installation and its data. A higher version
-code alone cannot update it. Export a backup before testing on a separate device.
-Restoring a backup replaces the receiving installation’s data and requires selecting
-the SD card folders again.
-
-The Android 9 workflow signs disposable test builds with `-DtestPlus` and publishes
-test evidence only. For distribution, run `./gradlew :app:assemblePlus` without
-that flag, zipalign the unsigned APK and sign it using apksigner and an owner-controlled
-keystore outside the checkout. Maintain an encrypted offline backup. Verify the
-signer fingerprint and the increasing version code before each update. The original
-certificate SHA-256 is `a7b79c6f05f49d1130510f4d57e3ccc18031e4f50f7993f6b36a3e43a236e7f4`.
-If the original key remains unavailable, use a separate test device for a new
-signing lineage. Never commit the keystore or credentials.
+When you open, reopen or push to an eligible PR, open **Signed NewPipe Plus PR APK**
+in the PR's checks and use its summary link after the Android 9 launch check passes.
+The workflow requires Vlad's numeric GitHub ID as both PR author and event actor and
+an exact same-repository head. The workflow uses the default branch definition and
+assigns version codes in run order, starting above the two reserved test builds.
+Keep the workflow file and its run counter when making changes. Repository write
+access must stay limited to accounts trusted with the four repository signing secrets.
 
 ## Playback checks
 
@@ -74,9 +67,9 @@ can still use network access.
 
 ## Regression suite
 
-GitHub Actions builds a non-debuggable Plus variant using the normal release application,
-with code shrinking off so instrumentation can test the exact signed APK. It checks style
-and runs JVM tests. For the emulator see .github/workflows/localvideo.yml. Use a disposable
+GitHub Actions builds a non-debuggable Plus variant using the normal release application.
+It uses a disposable key for instrumentation, checks style and runs JVM tests.
+For the emulator see .github/workflows/localvideo.yml. Use a disposable
 API 28 emulator only. The suite grants test permissions, changes radio state and creates
 playlists. It opens original navigation destinations, plays AAC and H.264 media, and checks
 file URIs, track output and playlist order. Online tests use the real PeerTube extractor
