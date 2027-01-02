@@ -39,7 +39,7 @@ jobs:
         run: |
           case "$CANDIDATE" in
             3) code=1021; sha=c07e6cf4137ce33f74ef5748f405bc8157945fcf ;;
-            4) code=1022; sha=56e3b6b633d5543fda4a9f2d2206cffee36229cd ;;
+            4) code=1022; sha=52b521b864249f4ccd1cb3daa544a30c8ce1c1aa ;;
             *) exit 1 ;;
           esac
           curl -fsSL "https://api.github.com/repos/reallaborious/NewPipe/pulls/$CANDIDATE" |
