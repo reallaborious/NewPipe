@@ -411,6 +411,9 @@ public class DownloadManagerService extends Service {
         final DownloadMission mission = new DownloadMission(urls, storage, kind, ps);
         mission.threadCount = threads;
         mission.source = streamInfo.getUrl();
+        if (kind == 'a' || kind == 'v') {
+            org.schabi.newpipe.player.helper.ChannelSpeeds.rememberDownload(this, streamInfo, path);
+        }
         mission.nearLength = nearLength;
         mission.recoveryInfo = recovery.toArray(new MissionRecoveryInfo[0]);
 

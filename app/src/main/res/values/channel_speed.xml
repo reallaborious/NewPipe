@@ -1,0 +1,14 @@
+<resources>
+    <string name="channel_speed_title">Per-channel playback speed</string>
+    <string name="channel_speed_summary">Edit or remove saved speeds for video and audio.</string>
+    <string name="channel_speed_save">Remember speed for %1$s</string>
+    <string name="channel_speed_only">Only this channel’s speed will change.</string>
+    <string name="channel_speed_global">Speed changes apply to all channels without a saved speed.</string>
+    <string name="channel_speed_restore">Tap OK to remove this speed and use the global default.</string>
+    <string name="channel_speed_changed">Playback changed. Open speed controls again.</string>
+    <string name="channel_speed_default">Global default · %1$s</string>
+    <string name="channel_speed_help">In the video player or audio queue, tap the speed, select Remember speed for the channel, then tap OK. Tap a saved channel here to edit or remove its speed.</string>
+    <string name="channel_speed_range">Enter a speed from 0.10 to 3.00</string>
+    <string name="channel_speed_entry">%1$s · %2$s\n%3$s</string>
+    <item type="id" name="channel_speed_input" />
+</resources>

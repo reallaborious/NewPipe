@@ -55,7 +55,15 @@ internal fun tapVisible(description: String, target: () -> View?) {
     while (SystemClock.elapsedRealtime() < deadline) {
         val bounds = Rect()
         instrumentation.runOnMainSync {
-            target()?.takeIf { it.isShown && it.hasWindowFocus() }?.getGlobalVisibleRect(bounds)
+            // Android's input command takes absolute screen coordinates. Dialog
+            // windows have their own offset, unlike the full-screen activity.
+            target()?.takeIf { it.isShown && it.hasWindowFocus() }?.let { view ->
+                if (view.getLocalVisibleRect(bounds)) {
+                    val location = IntArray(2)
+                    view.getLocationOnScreen(location)
+                    bounds.offset(location[0], location[1])
+                }
+            }
         }
         if (bounds.height() > 8 && bounds.width() > 8 && bounds == previous) {
             val command = "input tap ${bounds.centerX()} ${bounds.centerY()}"

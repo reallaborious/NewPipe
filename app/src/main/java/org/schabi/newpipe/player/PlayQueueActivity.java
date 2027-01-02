@@ -53,7 +53,7 @@ import java.util.Optional;
 
 public final class PlayQueueActivity extends AppCompatActivity
         implements PlayerEventListener, SeekBar.OnSeekBarChangeListener,
-        View.OnClickListener, PlaybackParameterDialog.Callback {
+        View.OnClickListener {
 
     private static final String TAG = PlayQueueActivity.class.getSimpleName();
 
@@ -470,17 +470,7 @@ public final class PlayQueueActivity extends AppCompatActivity
         if (player == null) {
             return;
         }
-        PlaybackParameterDialog.newInstance(player.getPlaybackSpeed(), player.getPlaybackPitch(),
-                player.getPlaybackSkipSilence(), this).show(getSupportFragmentManager(), TAG);
-    }
-
-    @Override
-    public void onPlaybackParameterChanged(final float playbackTempo, final float playbackPitch,
-                                           final boolean playbackSkipSilence) {
-        if (player != null) {
-            player.setPlaybackParameters(playbackTempo, playbackPitch, playbackSkipSilence);
-            onPlaybackParameterChanged(player.getPlaybackParameters());
-        }
+        PlaybackParameterDialog.newInstance(player).show(getSupportFragmentManager(), TAG);
     }
 
     ////////////////////////////////////////////////////////////////////////////

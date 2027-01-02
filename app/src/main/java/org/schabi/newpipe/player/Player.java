@@ -102,6 +102,8 @@ import org.schabi.newpipe.player.helper.AudioReactor;
 import org.schabi.newpipe.player.helper.CustomRenderersFactory;
 import org.schabi.newpipe.player.helper.LoadController;
 import org.schabi.newpipe.player.helper.PlayerDataSource;
+import org.schabi.newpipe.player.helper.ChannelSpeedSession;
+import org.schabi.newpipe.player.helper.ChannelSpeeds;
 import org.schabi.newpipe.player.helper.PlayerHelper;
 import org.schabi.newpipe.player.mediaitem.MediaItemTag;
 import org.schabi.newpipe.player.mediasession.MediaSessionPlayerUi;
@@ -270,6 +272,8 @@ public final class Player implements PlaybackListener, Listener {
     private final Context context;
     @NonNull
     private final SharedPreferences prefs;
+    private final SharedPreferences.OnSharedPreferenceChangeListener speedListener =
+            (preferences, key) -> ChannelSpeeds.preferenceChanged(this, key);
     @NonNull
     private final HistoryRecordManager recordManager;
 
@@ -293,6 +297,7 @@ public final class Player implements PlaybackListener, Listener {
         this.service = service;
         context = service;
         prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        prefs.registerOnSharedPreferenceChangeListener(speedListener);
         recordManager = new HistoryRecordManager(context);
 
         setupBroadcastReceiver();
@@ -725,6 +730,7 @@ public final class Player implements PlaybackListener, Listener {
         stopActivityBinding();
 
         destroyPlayer();
+        prefs.unregisterOnSharedPreferenceChangeListener(speedListener);
         unregisterBroadcastReceiver();
 
         databaseUpdateDisposable.clear();
@@ -980,7 +986,9 @@ public final class Player implements PlaybackListener, Listener {
     }
 
     public void setPlaybackSpeed(final float speed) {
-        setPlaybackParameters(speed, getPlaybackPitch(), getPlaybackSkipSilence());
+        final ChannelSpeedSession session = new ChannelSpeedSession(this);
+        session.commit(speed, getPlaybackPitch(), getPlaybackSkipSilence(),
+                session.getHasOverride());
     }
 
     public float getPlaybackPitch() {
@@ -1419,6 +1427,9 @@ public final class Player implements PlaybackListener, Listener {
                     Optional.ofNullable(currentMetadata)
                             .flatMap(MediaItemTag::getMaybeAudioTrack).orElse(null);
             currentMetadata = tag;
+            if (previousInfo != tag.getMaybeStreamInfo().orElse(null)) {
+                ChannelSpeeds.restore(this);
+            }
 
             if (!currentMetadata.getErrors().isEmpty()) {
                 // new errors might have been added even if previousInfo == tag.getMaybeStreamInfo()
@@ -1466,6 +1477,8 @@ public final class Player implements PlaybackListener, Listener {
                     + "], pitch = [" + playbackParameters.pitch + "]");
         }
         UIs.call(playerUi -> playerUi.onPlaybackParametersChanged(playbackParameters));
+        // The audio queue toolbar also needs changes made by settings and auto-advance.
+        notifyPlaybackUpdateToListeners();
     }
 
     @Override

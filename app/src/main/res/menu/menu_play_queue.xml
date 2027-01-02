@@ -16,7 +16,7 @@
         android:title="1x"
         android:tooltipText="@string/playback_speed_control"
         android:visible="true"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="always" />
 
     <item
         android:id="@+id/action_audio_track"

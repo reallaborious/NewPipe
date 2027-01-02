@@ -15,6 +15,7 @@ import java.io.File
 import java.io.IOException
 import org.schabi.newpipe.NewPipeDatabase
 import org.schabi.newpipe.R
+import org.schabi.newpipe.player.helper.ChannelSpeeds
 import org.schabi.newpipe.util.FilenameUtils
 import us.shandian.giga.get.sqlite.FinishedMissionStore
 
@@ -163,7 +164,11 @@ internal class LocalDownloads(private val context: Context) {
             if (uri.scheme == "file" && !present(uri)) {
                 null
             } else {
-                DownloadPlayback.inspect(context, service, url, label ?: uri.lastPathSegment ?: url, uri, audioDownload)
+                DownloadPlayback.inspect(context, service, url, label ?: uri.lastPathSegment ?: url, uri, audioDownload).apply {
+                    channel = runCatching {
+                        if (direct == null) ChannelSpeeds.local(context, service, url, uri) else ChannelSpeeds.local(context, null, null, uri)
+                    }.getOrNull()
+                }
             }
         } catch (error: Exception) {
             // Try opening first. Some providers support reading but not querying.

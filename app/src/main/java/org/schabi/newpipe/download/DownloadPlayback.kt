@@ -90,6 +90,8 @@ object DownloadPlayback {
             title,
             org.schabi.newpipe.extractor.stream.StreamExtractor.NO_AGE_LIMIT
         ) {
+        var channel: org.schabi.newpipe.player.helper.ChannelSpeeds.Channel? = null
+
         init {
             duration = seconds
             uploaderName = App.instance.getString(if (video) R.string.local_playing_video else R.string.local_playing_audio)

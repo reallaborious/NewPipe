@@ -5,7 +5,7 @@ import static org.schabi.newpipe.player.Player.DEBUG;
 import static org.schabi.newpipe.util.ThemeHelper.resolveDrawable;
 
 import android.app.Dialog;
-import android.content.Context;
+import android.content.DialogInterface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
@@ -14,6 +14,7 @@ import android.view.View;
 import android.widget.CheckBox;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -28,6 +29,7 @@ import com.livefront.bridge.Bridge;
 
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.databinding.DialogPlaybackParameterBinding;
+import org.schabi.newpipe.player.Player;
 import org.schabi.newpipe.player.ui.VideoPlayerUi;
 import org.schabi.newpipe.util.SimpleOnSeekBarChangeListener;
 import org.schabi.newpipe.util.SliderStrategy;
@@ -79,7 +81,7 @@ public class PlaybackParameterDialog extends DialogFragment {
     };
 
     @Nullable
-    private Callback callback;
+    private ChannelSpeedSession session;
 
     @State
     double initialTempo = DEFAULT_TEMPO;
@@ -97,18 +99,12 @@ public class PlaybackParameterDialog extends DialogFragment {
 
     private DialogPlaybackParameterBinding binding;
 
-    public static PlaybackParameterDialog newInstance(
-            final double playbackTempo,
-            final double playbackPitch,
-            final boolean playbackSkipSilence,
-            final Callback callback
-    ) {
+    public static PlaybackParameterDialog newInstance(@NonNull final Player player) {
         final PlaybackParameterDialog dialog = new PlaybackParameterDialog();
-        dialog.callback = callback;
-
-        dialog.initialTempo = playbackTempo;
-        dialog.initialPitchPercent = playbackPitch;
-        dialog.initialSkipSilence = playbackSkipSilence;
+        dialog.session = new ChannelSpeedSession(player);
+        dialog.initialTempo = player.getPlaybackSpeed();
+        dialog.initialPitchPercent = player.getPlaybackPitch();
+        dialog.initialSkipSilence = player.getPlaybackSkipSilence();
 
         dialog.tempo = dialog.initialTempo;
         dialog.pitchPercent = dialog.initialPitchPercent;
@@ -122,13 +118,11 @@ public class PlaybackParameterDialog extends DialogFragment {
     //////////////////////////////////////////////////////////////////////////*/
 
     @Override
-    public void onAttach(@NonNull final Context context) {
-        super.onAttach(context);
-        if (context instanceof Callback) {
-            callback = (Callback) context;
-        } else if (callback == null) {
-            dismiss();
+    public void onDismiss(@NonNull final DialogInterface dialog) {
+        if (session != null) {
+            session.cancel();
         }
+        super.onDismiss(dialog);
     }
 
     @Override
@@ -152,26 +146,49 @@ public class PlaybackParameterDialog extends DialogFragment {
         final AlertDialog.Builder dialogBuilder = new AlertDialog.Builder(requireActivity())
                 .setView(binding.getRoot())
                 .setCancelable(true)
-                .setNegativeButton(R.string.cancel, (dialogInterface, i) -> {
-                    setAndUpdateTempo(initialTempo);
-                    setAndUpdatePitch(initialPitchPercent);
-                    setAndUpdateSkipSilence(initialSkipSilence);
-                    updateCallback();
-                })
-                .setNeutralButton(R.string.playback_reset, (dialogInterface, i) -> {
-                    setAndUpdateTempo(DEFAULT_TEMPO);
-                    setAndUpdatePitch(DEFAULT_PITCH_PERCENT);
-                    setAndUpdateSkipSilence(DEFAULT_SKIP_SILENCE);
-                    updateCallback();
-                })
-                .setPositiveButton(R.string.ok, (dialogInterface, i) -> updateCallback());
+                .setNegativeButton(R.string.cancel, null)
+                .setNeutralButton(R.string.playback_reset, (dialogInterface, i) ->
+                        save(DEFAULT_TEMPO, DEFAULT_PITCH_PERCENT, DEFAULT_SKIP_SILENCE))
+                .setPositiveButton(R.string.ok, (dialogInterface, i) ->
+                        save(tempo, pitchPercent, skipSilence));
 
+        // A restored fragment must never attach its old controls to a different item.
+        if (session == null) {
+            dismissAllowingStateLoss();
+        } else if (session.getLabel() != null) {
+            binding.rememberChannelSpeed.setVisibility(View.VISIBLE);
+            binding.rememberChannelSpeed.setText(getString(R.string.channel_speed_save,
+                    session.getLabel()));
+            binding.rememberChannelSpeed.setChecked(session.getHasOverride());
+            binding.speedScope.setVisibility(View.VISIBLE);
+            binding.rememberChannelSpeed.setOnCheckedChangeListener((button, checked) ->
+                    updateScope(checked));
+            updateScope(session.getHasOverride());
+        }
         return dialogBuilder.create();
     }
 
     /*//////////////////////////////////////////////////////////////////////////
     // UI Initialization and Control
     //////////////////////////////////////////////////////////////////////////*/
+
+    private void updateScope(final boolean checked) {
+        if (checked) {
+            binding.speedScope.setText(R.string.channel_speed_only);
+        } else if (session != null && session.getHasOverride()) {
+            binding.speedScope.setText(R.string.channel_speed_restore);
+        } else {
+            binding.speedScope.setText(R.string.channel_speed_global);
+        }
+    }
+
+    private void save(final double speed, final double pitch, final boolean skip) {
+        if (session == null || !session.commit((float) speed, (float) pitch, skip,
+                binding.rememberChannelSpeed.isChecked())) {
+            Toast.makeText(requireContext(), R.string.channel_speed_changed,
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
 
     private void initUI() {
         // Tempo
@@ -560,7 +577,7 @@ public class PlaybackParameterDialog extends DialogFragment {
     //////////////////////////////////////////////////////////////////////////*/
 
     private void updateCallback() {
-        if (callback == null) {
+        if (session == null) {
             return;
         }
         if (DEBUG) {
@@ -570,7 +587,7 @@ public class PlaybackParameterDialog extends DialogFragment {
                     + "skipSilence = " + skipSilence
             );
         }
-        callback.onPlaybackParameterChanged((float) tempo, (float) pitchPercent, skipSilence);
+        session.preview((float) tempo, (float) pitchPercent, skipSilence);
     }
 
     @NonNull
@@ -586,10 +603,5 @@ public class PlaybackParameterDialog extends DialogFragment {
     @NonNull
     private static String getPercentString(final double percent) {
         return PlayerHelper.formatPitch(percent);
-    }
-
-    public interface Callback {
-        void onPlaybackParameterChanged(float playbackTempo, float playbackPitch,
-                                        boolean playbackSkipSilence);
     }
 }
