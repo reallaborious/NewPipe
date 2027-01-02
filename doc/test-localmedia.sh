@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Only run on a disposable API 28 emulator. Tests change radio state and seed playlists.
 set -euo pipefail
-package=org.schabi.newpipe.plus3
+package=org.schabi.newpipe.plus3.stable
 adb shell getprop ro.build.version.sdk | grep -Fx 28
 adb shell pm list packages | grep -Fx "package:$package"
 adb shell cmd connectivity airplane-mode disable
