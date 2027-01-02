@@ -33,13 +33,13 @@ jobs:
             -out app/src/androidTestPlus/assets/fixture.crt
       - name: Build, sign and test the full app
         run: ./gradlew :app:assemblePlus :app:assemblePlusAndroidTest :app:testPlusUnitTest :app:runCheckstyle :app:runKtlint -DtestPlus -DskipFormatKtlint
-      - name: Verify the NewPipe Plus 3 APK
+      - name: Verify the NewPipe Plus test APK
         run: |
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           "$signer" verify --verbose --print-certs app/build/outputs/apk/plus/app-plus.apk
           sha256sum app/build/outputs/apk/plus/app-plus.apk
           metadata=app/build/outputs/apk/plus/output-metadata.json
-          jq -e '.applicationId == "org.schabi.newpipe.plus3" and (.elements | length == 1) and
+          jq -e '.applicationId == "org.schabi.newpipe.plus3.stable" and (.elements | length == 1) and
             .elements[0].versionCode > 1017 and (.elements[0].versionName | contains("-plus."))' "$metadata"
           jq '.elements[0] | {versionName, versionCode}' "$metadata"
       - name: Enable emulator acceleration

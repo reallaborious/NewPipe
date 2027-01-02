@@ -34,7 +34,7 @@ if (System.getProperty("testPlus") != null) {
 androidComponents.onVariants(androidComponents.selector().withBuildType("plus")) { variant ->
     variant.outputs.forEach { output ->
         output.versionName.set(NEWPIPE_PLUS_VERSION_NAME)
-        output.versionCode.set(NEWPIPE_PLUS_VERSION_CODE)
+        output.versionCode.set(providers.systemProperty("plusVersionCode").map(String::toInt).orElse(NEWPIPE_PLUS_VERSION_CODE))
     }
 }
 
@@ -111,9 +111,9 @@ configure<ApplicationExtension> {
             isShrinkResources = false
             isMinifyEnabled = false
             isDebuggable = false
-            applicationIdSuffix = ".plus3"
-            resValue("string", "app_name", "NewPipe Plus 3")
-            // CI signs disposable emulator builds. Distributable builds are signed offline.
+            applicationIdSuffix = ".plus3.stable"
+            resValue("string", "app_name", "NewPipe Plus")
+            // Only the disposable instrumentation build is signed by Gradle.
             if (System.getProperty("testPlus") != null) {
                 signingConfig = signingConfigs.getByName("debug")
             }
