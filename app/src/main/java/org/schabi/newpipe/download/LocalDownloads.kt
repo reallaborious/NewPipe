@@ -42,7 +42,7 @@ internal class LocalDownloads(private val context: Context) {
         return id?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{11}")) }
     }
 
-    private fun localUri(path: String): Uri? {
+    fun localUri(path: String): Uri? {
         if (path.startsWith("/")) return Uri.fromFile(File(path))
         val uri = Uri.parse(path)
         return when (uri.scheme) {
@@ -110,10 +110,14 @@ internal class LocalDownloads(private val context: Context) {
         }
     }
 
-    private fun matches(folder: Uri, names: Set<String>): Map<String, Uri> {
+    fun matches(folder: Uri, names: Set<String>? = null): Map<String, Uri> {
         if (folder.scheme == "file") {
             val dir = File(requireNotNull(folder.path))
             if (!present(dir)) return emptyMap()
+            if (names == null) {
+                val entries = dir.listFiles() ?: throw IOException("Cannot list downloads")
+                return entries.filter { it.isFile && supported(it.name) }.associate { it.name to Uri.fromFile(it) }
+            }
             return names.map { File(dir, it) }.filter { present(it, checkedParent = true) }.associate { it.name to Uri.fromFile(it) }
         }
         val docs = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
@@ -123,13 +127,20 @@ internal class LocalDownloads(private val context: Context) {
             verifyListing(cursor)
             while (cursor.moveToNext()) {
                 val name = cursor.getString(0)
-                if (name in names) {
+                if (names?.contains(name) ?: supported(name)) {
                     files[name] = DocumentsContract.buildDocumentUriUsingTree(folder, cursor.getString(1))
                 }
             }
         } ?: throw IOException("Cannot read downloads directory")
         return files
     }
+
+    private fun supported(name: String) = !name.startsWith('.') && name.substringAfterLast('.', "").lowercase() in extensions
+
+    fun directories() = listOfNotNull(
+        folder(R.string.download_path_video_key, Environment.DIRECTORY_MOVIES),
+        folder(R.string.download_path_audio_key, Environment.DIRECTORY_MUSIC)
+    ).distinct()
 
     private fun stem(title: String) = FilenameUtils.createFilename(context, title).trim()
 
@@ -177,12 +188,9 @@ internal class LocalDownloads(private val context: Context) {
             val base = label?.let { stem(it) }?.takeIf { it.isNotBlank() && '/' !in it }
             val identified = listOfNotNull(id, if (base != null && id != null) "$base [$id]" else null)
             val names = (identified + listOfNotNull(base)).flatMap { name -> extensions.map { "$name.$it" } }.toSet()
-            val folders = listOfNotNull(
-                folder(R.string.download_path_video_key, Environment.DIRECTORY_MOVIES),
-                folder(R.string.download_path_audio_key, Environment.DIRECTORY_MUSIC)
-            )
+            val folders = directories()
             val found = mutableListOf<Map<String, Uri>>()
-            for (folder in folders.distinct()) {
+            for (folder in folders) {
                 if (names.isEmpty()) break
                 try {
                     found.add(matches(folder, names).filterValues { it !in claimed })

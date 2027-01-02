@@ -31,10 +31,21 @@ if (System.getProperty("testPlus") != null) {
     }
 }
 
+// These overrides are only for the disposable API 28 migration test.
+val plusTestStage = System.getProperty("plusTestStage")
+require(plusTestStage == null || (System.getProperty("testPlus") != null && plusTestStage in setOf("legacy", "upgrade")))
+val legacyPlusFixture = plusTestStage == "legacy"
+
 androidComponents.onVariants(androidComponents.selector().withBuildType("plus")) { variant ->
     variant.outputs.forEach { output ->
-        output.versionName.set(NEWPIPE_PLUS_VERSION_NAME)
-        output.versionCode.set(NEWPIPE_PLUS_VERSION_CODE)
+        output.versionName.set(if (legacyPlusFixture) NEWPIPE_VERSION_NAME else NEWPIPE_PLUS_VERSION_NAME)
+        output.versionCode.set(
+            when (plusTestStage) {
+                "legacy" -> 1017
+                "upgrade" -> NEWPIPE_PLUS_VERSION_CODE + 1
+                else -> providers.systemProperty("plusVersionCode").map(String::toInt).getOrElse(NEWPIPE_PLUS_VERSION_CODE)
+            }
+        )
     }
 }
 
@@ -111,9 +122,9 @@ configure<ApplicationExtension> {
             isShrinkResources = false
             isMinifyEnabled = false
             isDebuggable = false
-            applicationIdSuffix = ".plus3"
-            resValue("string", "app_name", "NewPipe Plus 3")
-            // CI signs disposable emulator builds. Distributable builds are signed offline.
+            applicationIdSuffix = if (legacyPlusFixture) ".plus3" else ".plus3.stable"
+            resValue("string", "app_name", if (legacyPlusFixture) "NewPipe Plus 3" else "NewPipe Plus")
+            // Only the disposable instrumentation build is signed by Gradle.
             if (System.getProperty("testPlus") != null) {
                 signingConfig = signingConfigs.getByName("debug")
             }

@@ -12,8 +12,8 @@ const val NEWPIPE_VERSION_CODE = 1017
 const val NEWPIPE_VERSION_NAME = "0.29.3"
 
 // Plus versions advance independently of upstream. See doc/localmedia.md.
-const val NEWPIPE_PLUS_VERSION_NAME = "$NEWPIPE_VERSION_NAME-plus.2-rc.1"
-const val NEWPIPE_PLUS_VERSION_CODE = 1018
+const val NEWPIPE_PLUS_VERSION_NAME = "$NEWPIPE_VERSION_NAME-plus.2-rc.3"
+const val NEWPIPE_PLUS_VERSION_CODE = 1020
 
 const val NEWPIPE_APPLICATION_ID_OLD = "org.schabi.newpipe"
 const val NEWPIPE_APPLICATION_ID_NEW = "net.newpipe.app"

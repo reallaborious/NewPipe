@@ -8,6 +8,7 @@ on:
       - 'gradle/**'
       - 'doc/fixture_server.py'
       - 'doc/test-localmedia.sh'
+      - 'doc/test-plus-migration.sh'
       - '.github/workflows/localvideo.yml'
   workflow_dispatch:
 
@@ -16,9 +17,9 @@ permissions:
 
 jobs:
   playback:
-    if: github.repository == 'reallaborious/NewPipe'
+    if: github.repository_id == '1514296009'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
@@ -31,17 +32,18 @@ jobs:
           openssl req -newkey rsa:2048 -nodes -x509 -days 2 -subj "/CN=127.0.0.1" \
             -addext "subjectAltName=IP:127.0.0.1" -keyout "$RUNNER_TEMP/fixture.key" \
             -out app/src/androidTestPlus/assets/fixture.crt
-      - name: Build, sign and test the full app
-        run: ./gradlew :app:assemblePlus :app:assemblePlusAndroidTest :app:testPlusUnitTest :app:runCheckstyle :app:runKtlint -DtestPlus -DskipFormatKtlint
-      - name: Verify the NewPipe Plus 3 APK
+      - name: Build the migration fixtures and run source checks
         run: |
-          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          "$signer" verify --verbose --print-certs app/build/outputs/apk/plus/app-plus.apk
-          sha256sum app/build/outputs/apk/plus/app-plus.apk
-          metadata=app/build/outputs/apk/plus/output-metadata.json
-          jq -e '.applicationId == "org.schabi.newpipe.plus3" and (.elements | length == 1) and
-            .elements[0].versionCode > 1017 and (.elements[0].versionName | contains("-plus."))' "$metadata"
-          jq '.elements[0] | {versionName, versionCode}' "$metadata"
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/plus-test"
+          ./gradlew :app:assemblePlus :app:assemblePlusAndroidTest -DtestPlus -DplusTestStage=legacy -DskipFormatKtlint
+          cp app/build/outputs/apk/plus/app-plus.apk "$RUNNER_TEMP/plus-test/legacy.apk"
+          cp app/build/outputs/apk/androidTest/plus/*.apk "$RUNNER_TEMP/plus-test/legacy-test.apk"
+          ./gradlew :app:assemblePlus -DtestPlus -DplusTestStage=upgrade -DskipFormatKtlint
+          cp app/build/outputs/apk/plus/app-plus.apk "$RUNNER_TEMP/plus-test/upgrade.apk"
+          ./gradlew :app:assemblePlus :app:assemblePlusAndroidTest :app:testPlusUnitTest :app:runCheckstyle :app:runKtlint -DtestPlus -DskipFormatKtlint
+          cp app/build/outputs/apk/plus/app-plus.apk "$RUNNER_TEMP/plus-test/base.apk"
+          cp app/build/outputs/apk/androidTest/plus/*.apk "$RUNNER_TEMP/plus-test/base-test.apk"
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -52,15 +54,13 @@ jobs:
           api-level: 28
           arch: x86
           disable-animations: true
-          script: |
-            timeout 90 adb install --no-streaming -r -g app/build/outputs/apk/plus/*.apk || timeout 90 adb install -r -g app/build/outputs/apk/plus/*.apk
-            timeout 90 adb install --no-streaming -r -t app/build/outputs/apk/androidTest/plus/*.apk || timeout 90 adb install -r -t app/build/outputs/apk/androidTest/plus/*.apk
-            bash doc/test-localmedia.sh
+          script: bash doc/test-plus-migration.sh "$RUNNER_TEMP/plus-test"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          retention-days: 3
+          retention-days: 7
           name: LocalVideoTests
           path: |
+            migration-tests.txt
             instrumentation.txt
             evidence/*.png

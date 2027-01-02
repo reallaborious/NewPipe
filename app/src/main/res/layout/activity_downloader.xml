@@ -7,6 +7,35 @@
         layout="@layout/toolbar_layout"
         android:id="@+id/toolbar_layout" />
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp">
+
+        <Button
+            android:id="@+id/downloaded_audio"
+            style="?attr/borderlessButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:drawableTop="@drawable/ic_headset"
+            android:drawablePadding="4dp"
+            android:text="@string/local_playing_audio"
+            android:textAllCaps="false" />
+
+        <Button
+            android:id="@+id/downloaded_videos"
+            style="?attr/borderlessButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:drawableTop="@drawable/ic_movie"
+            android:drawablePadding="4dp"
+            android:text="@string/downloaded_videos"
+            android:textAllCaps="false" />
+    </LinearLayout>
+
     <androidx.fragment.app.FragmentContainerView
         android:id="@+id/frame"
         android:layout_width="match_parent"

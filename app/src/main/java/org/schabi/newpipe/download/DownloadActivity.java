@@ -48,6 +48,11 @@ public class DownloadActivity extends AppCompatActivity {
                 ActivityDownloaderBinding.inflate(getLayoutInflater());
         setContentView(downloaderBinding.getRoot());
 
+        downloaderBinding.downloadedAudio.setOnClickListener(
+                view -> DownloadPlaylistActivity.open(this, true));
+        downloaderBinding.downloadedVideos.setOnClickListener(
+                view -> DownloadPlaylistActivity.open(this, false));
+
         setSupportActionBar(downloaderBinding.toolbarLayout.toolbar);
 
         final ActionBar actionBar = getSupportActionBar();

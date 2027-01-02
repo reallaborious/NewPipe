@@ -1,4 +1,4 @@
-# NewPipe Plus 3 on Android 9
+# NewPipe Plus on Android 9
 
 ## Release history and signing
 
@@ -8,28 +8,44 @@ The original APK reports version 0.29.3, code 1017. Its SHA-256 is
 `d081b78747f92a1656465f02db881679d01fdfe6edb3c9084fde809104a8ed5f`.
 It was confirmed on a Samsung XCover 4 running Android 9.
 
-The dev integration is **0.29.3-plus.2-rc.1**, code 1018. It includes newer changes
-from dev and needs physical-device confirmation before promotion. Plus uses the
-upstream version followed by `-plus.N` and an optional `-rc.M` for candidates.
-Increment the fork revision for each release on the same upstream base. Increase
-the Plus code in ProjectConfig.kt for every distributed update, including candidates,
-even when the upstream version changes. Reserve a new code for the final release.
+**NewPipe Plus** uses `org.schabi.newpipe.plus3.stable` and signing certificate SHA-256
+`d18eac037ff7368d18210ba589e25dbedb96c307607e7d58413efcd00089f594`.
+The phone-tested **NewPipe Plus 3** uses `org.schabi.newpipe.plus3`, so it can stay
+installed while you export its database and check the import in NewPipe Plus. The
+previous **NewPipe Plus Preview** used `org.schabi.newpipe.plus3.preview` and can
+also stay installed during migration. Android requires a one-time reinstall if you
+already have a disposable-key build of the stable package. Export its data first.
+After restoring, select and grant access to your download folders again.
 
-The package is `org.schabi.newpipe.plus3`. Android 9 requires the original signing
-key for an in-place update. The original runner used a temporary key, and no retained
-copy is known. Keep the phone-tested installation and its data. A higher version
-code alone cannot update it. Export a backup before testing on a separate device.
-Restoring a backup replaces the receiving installation’s data and requires selecting
-the SD card folders again.
+When you open, reopen or push to an eligible PR, open **Signed NewPipe Plus PR APK**
+in the PR's checks and use its summary link after the Android 9 launch check passes.
+The workflow requires Vlad's numeric GitHub ID as both PR author and event actor and
+an exact same-repository head. The workflow uses the default branch definition and
+assigns version codes in run order, starting above the two reserved test builds.
+Keep the workflow file and its run counter when making changes. Repository write
+access must stay limited to accounts trusted with the four repository signing secrets.
 
-The Android 9 workflow signs disposable test builds with `-DtestPlus` and publishes
-test evidence only. For distribution, run `./gradlew :app:assemblePlus` without
-that flag, zipalign the unsigned APK and sign it using apksigner and an owner-controlled
-keystore outside the checkout. Maintain an encrypted offline backup. Verify the
-signer fingerprint and the increasing version code before each update. The original
-certificate SHA-256 is `a7b79c6f05f49d1130510f4d57e3ccc18031e4f50f7993f6b36a3e43a236e7f4`.
-If the original key remains unavailable, use a separate test device for a new
-signing lineage. Never commit the keystore or credentials.
+### Move from Plus 3 once
+
+1. Keep Plus 3 installed. In Plus 3, open **Settings → Backup and restore**
+   and export the database to a ZIP in a shared folder. Keep a copy of this ZIP.
+   Separately copy media under `Android/data/org.schabi.newpipe.plus3/` to shared
+   storage if you used that app-specific folder. Keep the original files.
+2. Install the permanently signed **NewPipe Plus** APK. Open **Settings →
+   Backup and restore** and import the ZIP. Accept importing settings if you
+   want them carried over. This replaces the receiving app’s database and
+   settings. Check subscriptions, playlists and history in NewPipe Plus.
+3. Under **Settings → Download**, select the existing audio and video folders
+   again. Android stores folder permissions per app. A backed-up folder path
+   does not restore its permission. Grant Storage access when prompted on
+   Android 9. Use the system folder picker for the SD card.
+4. In **Downloads → Downloaded audio** and **Downloaded videos**, verify that
+   the existing files appear and play in airplane mode. The database ZIP does
+   not contain media, pending missions or the old app’s completed download
+   catalog. The new lists scan the selected folders and recover playable files.
+   Renamed files can appear in these lists even when a saved web playlist
+   cannot match them without the old catalog. Keep Plus 3 and its catalog for
+   reference. Deleting a shared file affects both installations.
 
 ## Playback checks
 
@@ -75,8 +91,7 @@ can still use network access.
 ## Regression suite
 
 GitHub Actions builds a non-debuggable Plus variant using the normal release application,
-with code shrinking off so instrumentation can test the exact signed APK. It checks style
-and runs JVM tests. For the emulator see .github/workflows/localvideo.yml. Use a disposable
+using a disposable key for instrumentation. It checks style and runs JVM tests. For the emulator see .github/workflows/localvideo.yml. Use a disposable
 API 28 emulator only. The suite grants test permissions, changes radio state and creates
 playlists. It opens original navigation destinations, plays AAC and H.264 media, and checks
 file URIs, track output and playlist order. Online tests use the real PeerTube extractor
@@ -84,3 +99,24 @@ and a controlled HTTPS endpoint running on the CI runner. Its test certificate i
 by instrumentation only. The server records the media requested after tapping each control.
 A separate cached test uses an unusable video URL. These checks cannot establish live
 YouTube availability or Samsung-specific storage access.
+
+## Downloaded playlists
+
+Open **Downloads → Downloaded audio** or **Downloads → Downloaded videos**.
+Play All starts at the top, or tap a file to start there with the whole list
+in order. Audio uses NewPipe’s background player and notification controls.
+Video uses the main player. Both queues use device URIs only. They do not
+write file paths to watch history, request online replacements, or edit saved
+playlists. A running queue keeps its original order when a new download finishes.
+
+The lists are read-only views over completed downloads, newest catalog timestamp
+first, plus playable files directly inside the configured video and audio folders
+in filename order per folder. Shared file identities appear once. Files in these
+folders may come from other apps. Dedicated folders prevent unrelated media
+from appearing. Pending NewPipe missions are excluded. Track detection puts files
+with a video track into videos even if they also contain audio. Unrecognized
+containers, inaccessible files and empty files are skipped. Android cannot
+determine the completion state of another app’s partially written media.
+The lists refresh on opening, on return and when the download service reports
+completion. Use refresh after external moves or deletions. Missing or inaccessible
+files are never deleted from the catalog by the playlist.
