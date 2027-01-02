@@ -43,7 +43,7 @@ androidComponents.onVariants(androidComponents.selector().withBuildType("plus"))
             when (plusTestStage) {
                 "legacy" -> 1017
                 "upgrade" -> NEWPIPE_PLUS_VERSION_CODE + 1
-                else -> NEWPIPE_PLUS_VERSION_CODE
+                else -> providers.systemProperty("plusVersionCode").map(String::toInt).getOrElse(NEWPIPE_PLUS_VERSION_CODE)
             }
         )
     }
@@ -124,7 +124,7 @@ configure<ApplicationExtension> {
             isDebuggable = false
             applicationIdSuffix = if (legacyPlusFixture) ".plus3" else ".plus3.stable"
             resValue("string", "app_name", if (legacyPlusFixture) "NewPipe Plus 3" else "NewPipe Plus")
-            // CI signs disposable emulator builds. Distributable builds are signed offline.
+            // Only the disposable instrumentation build is signed by Gradle.
             if (System.getProperty("testPlus") != null) {
                 signingConfig = signingConfigs.getByName("debug")
             }
