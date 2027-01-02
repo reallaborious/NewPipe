@@ -1,0 +1,216 @@
+name: Signed NewPipe Plus PR APK
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  EXPECTED_PACKAGE: org.schabi.newpipe.plus3.stable
+  EXPECTED_LABEL: NewPipe Plus
+  EXPECTED_CERT_SHA256: d18eac037ff7368d18210ba589e25dbedb96c307607e7d58413efcd00089f594
+  BUILD_TOOLS_VERSION: '36.0.0'
+  SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+
+jobs:
+  authorize:
+    # Numeric IDs are assigned by GitHub. The connected Dot acts as Vlad's verified account.
+    # A new attempt retains the original actor, so accept only the original PR event.
+    if: >-
+      github.repository_id == '1514296009' &&
+      github.event.pull_request.head.repo.id == 1514296009 &&
+      github.event.pull_request.base.repo.id == 1514296009 &&
+      github.event.pull_request.user.id == 30012770 &&
+      github.event.sender.id == 30012770 && github.actor_id == '30012770' &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version-code: ${{ steps.version.outputs.code }}
+    steps:
+      - name: Assign a version code in workflow run order
+        id: version
+        run: |
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          # 1022 is reserved for the initial pre-merge test builds.
+          code=$((1022 + GITHUB_RUN_NUMBER))
+          (( code <= 2100000000 ))
+          printf 'code=%s\n' "$code" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build unsigned APK from PR head
+    needs: authorize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    env:
+      VERSION_CODE: ${{ needs.authorize.outputs.version-code }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          # The preceding job verifies the actor, author and repository by ID.
+          allow-unsafe-pr-checkout: true
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check out the exact event revision and build
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          ./gradlew --no-daemon :app:assemblePlus -DplusVersionCode="$VERSION_CODE" -DskipFormatKtlint
+          install -m 0644 app/build/outputs/apk/plus/app-plus-unsigned.apk "$RUNNER_TEMP/unsigned.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          path: ${{ runner.temp }}/unsigned.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    name: Sign and verify APK
+    needs: [authorize, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    env:
+      VERSION_CODE: ${{ needs.authorize.outputs.version-code }}
+    steps:
+      # No checkout, cache, or scripts from the build job. The artifact is a single APK.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: ${{ runner.temp }}/sign-input
+      - name: Check APK identity and align it
+        run: |
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          apk="$RUNNER_TEMP/sign-input/unsigned.apk"
+          [[ -f "$apk" && ! -L "$apk" ]]
+          metadata=$("$tools/aapt" dump badging "$apk")
+          grep -Fq "package: name='$EXPECTED_PACKAGE' versionCode='$VERSION_CODE' " <<< "$metadata"
+          grep -Fxq "application-label:'$EXPECTED_LABEL'" <<< "$metadata"
+          "$tools/zipalign" -P 16 -f 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+      - name: Sign with the approved key
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+        run: |
+          set +x
+          if [[ -z "$SIGNING_KEYSTORE_BASE64" || -z "$SIGNING_STORE_PASSWORD" ||
+                -z "$SIGNING_KEY_PASSWORD" || -z "$SIGNING_KEY_ALIAS" ]]; then
+            echo '::error::One or more repository signing secrets are missing.'
+            exit 1
+          fi
+          umask 077
+          key_dir=$(mktemp -d "$RUNNER_TEMP/newpipe-signing.XXXXXXXX")
+          trap 'rm -rf -- "$key_dir"' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          keystore="$key_dir/release.keystore"
+          if ! printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$keystore" 2>/dev/null; then
+            echo '::error::Could not decode the signing keystore.'
+            exit 1
+          fi
+          unset SIGNING_KEYSTORE_BASE64
+          if ! hash=$(keytool -exportcert -keystore "$keystore" -alias "$SIGNING_KEY_ALIAS" \
+              -storepass:env SIGNING_STORE_PASSWORD 2>/dev/null | sha256sum); then
+            echo '::error::Could not read the signing certificate.'
+            exit 1
+          fi
+          if [[ "${hash%% *}" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo '::error::The keystore does not match the approved certificate.'
+            exit 1
+          fi
+          signer="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/apksigner"
+          if ! "$signer" sign --ks "$keystore" --ks-key-alias "$SIGNING_KEY_ALIAS" \
+              --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD \
+              --out "$RUNNER_TEMP/signed-candidate.apk" "$RUNNER_TEMP/aligned.apk" >/dev/null 2>&1; then
+            echo '::error::APK signing failed.'
+            exit 1
+          fi
+      - name: Verify APK certificate and Android 9 signature
+        run: |
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          apk="$RUNNER_TEMP/signed-candidate.apk"
+          "$tools/zipalign" -c -P 16 4 "$apk" >/dev/null
+          "$tools/apksigner" verify "$apk"
+          result=$("$tools/apksigner" verify --min-sdk-version 28 --max-sdk-version 28 --verbose --print-certs "$apk")
+          grep -Fxq 'Number of signers: 1' <<< "$result"
+          actual=$(sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' <<< "$result")
+          [[ "$actual" == "$EXPECTED_CERT_SHA256" ]]
+          printf 'Verified certificate SHA-256 %s\n' "$actual"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          path: ${{ runner.temp }}/signed-candidate.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+
+  android-9:
+    name: Verify signed APK launch on Android 9
+    needs: [authorize, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VERSION_CODE: ${{ needs.authorize.outputs.version-code }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact-id }}
+          path: ${{ runner.temp }}/smoke
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 28
+          arch: x86
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            apk="$RUNNER_TEMP/smoke/signed-candidate.apk"
+            [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 28 ]]
+            timeout 90 adb install --no-streaming -g "$apk" || timeout 90 adb install -r -g "$apk"
+            adb logcat -c
+            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$EXPECTED_PACKAGE" | tee "$RUNNER_TEMP/launch.txt"
+            tr -d '\r' < "$RUNNER_TEMP/launch.txt" | grep -Fxq 'Status: ok'
+            sleep 4
+            if ! adb shell pidof "$EXPECTED_PACKAGE"; then
+              adb logcat -d -s AndroidRuntime:E
+              exit 1
+            fi
+      - name: Stage verified APK
+        run: mv -- "$RUNNER_TEMP/smoke/signed-candidate.apk" "$RUNNER_TEMP/NewPipe-Plus-$VERSION_CODE.apk"
+      - name: Upload verified APK
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/NewPipe-Plus-${{ env.VERSION_CODE }}.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - name: Report the source commit and verified APK
+        env:
+          APK_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          printf 'NewPipe Plus version code `%s` from `%s` installed and launched on Android 9.\n\n' \
+            "$VERSION_CODE" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf '[Download NewPipe Plus APK](%s)\n' "$APK_URL" >> "$GITHUB_STEP_SUMMARY"
